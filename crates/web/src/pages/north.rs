@@ -18,20 +18,35 @@ pub fn Sinks() -> impl IntoView {
     let plugins = LocalResource::new(|| async move { Api::get::<Vec<Plugin>>("/plugins").await.map(|p| p.into_iter().filter(|p| p.kind == "sink").collect()) });
     let show_form = RwSignal::new(false);
     let editing = RwSignal::new(None::<Sink>);
+    let q = RwSignal::new(String::new());
+    let fkind = RwSignal::new(String::new());
+    let list = Memo::new(move |_| {
+        let (q, fk) = (q.get().trim().to_string(), fkind.get());
+        sinks.get().and_then(|r| r.ok()).unwrap_or_default().into_iter()
+            .filter(|s| (q.is_empty() || s.name.contains(&q)) && (fk.is_empty() || s.kind == fk)).collect::<Vec<_>>()
+    });
     view! {
         <div class="page">
             <div class="toolbar">
-                <div class="spacer" />
+                <select class="select w220" on:change=move |e| fkind.set(event_target_value(&e))>
+                    <option value="">"选择应用类型"</option>
+                    <For each=move || kinds.get().and_then(|r| r.ok()).unwrap_or_default() key=|k| k.kind.clone() let:k>
+                        <option value=k.kind.clone()>{k.label}</option>
+                    </For>
+                </select>
+                <TextInput value=q placeholder="应用名称" />
+                <button class="btn primary" on:click=move |_| sinks.refetch()>"🔍 查询"</button>
                 <button class="btn primary" on:click=move |_| { editing.set(None); show_form.set(true); }>"＋ 新增"</button>
             </div>
             <div class="cards">
-                <For each=move || sinks.get().and_then(|r| r.ok()).unwrap_or_default() key=|s| s.id let:s>
+                <For each=move || list.get() key=|s| s.id let:s>
                     <SinkCard s sinks groups editing show_form />
                 </For>
             </div>
             <Show when=move || sinks.get().and_then(|r| r.ok()).map_or(false, |v| v.is_empty())>
                 <div class="empty">"还没有北向应用。新增一个，把分组数据推到 MQTT / 消智云 / HTTP。"</div>
             </Show>
+            <div class="pager"><span>{move || format!("共 {} 条", list.get().len())}</span></div>
             <SinkForm open=show_form editing sinks groups kinds plugins />
         </div>
     }
@@ -68,21 +83,24 @@ fn SinkCard(s: Sink, sinks: LocalResource<Result<Vec<Sink>, crate::api::ApiErr>>
         })
     };
     view! {
-        <div class=move || if s.get().enabled { "card" } else { "card off" }>
-            <div class="top">
-                <span class=move || if s.get().enabled { "tag ok" } else { "tag err" }>
-                    <span class=move || if s.get().enabled { "dot on" } else { "dot off" } />{move || if s.get().enabled { "正常" } else { "禁用" }}
-                </span>
-                <div style="text-align:right"><div class="name">{move || s.get().name}</div><div class="sub">"类型："{kind_label}</div></div>
+        <div class=move || format!("card dev {}", if s.get().enabled { "on" } else { "off" })>
+            <div class="art-col">
+                <span class="st">{move || if s.get().enabled { "正常" } else { "禁用" }}</span>
+                <img class="art" src=move || if s.get().enabled { "/art/device-online.png" } else { "/art/device-offline.png" } alt="" />
             </div>
-            <div class="body">
-                <div class="art"><DeviceArt online=move || s.get().enabled danger=move || !s.get().enabled /></div>
-                <div class="stat"><div class="n">{move || s.get().group_ids.len()}</div><div class="l">"绑定分组"</div></div>
+            <div class="info">
+                <div class="name">{move || s.get().name}</div>
+                <div class="kv">
+                    <span>"组："</span><b>{move || bound.get().join(" / ")}</b>
+                    <span>"类型："</span><b>{kind_label}</b>
+                </div>
+                <div class="stats">
+                    <div class="stat"><div class="n">{move || s.get().group_ids.len()}</div><div class="l">"分组数"</div></div>
+                </div>
             </div>
-            <div class="fields"><span>"组"</span><b>{move || bound.get().join(" / ")}</b></div>
             <div class="actions">
-                <button on:click=toggle>{move || if s.get().enabled { "禁用" } else { "启用" }}</button>
-                <button on:click=move |_| { editing.set(Some(s.get())); show_form.set(true); }>"编辑"</button>
+                <button on:click=toggle>{move || if s.get().enabled { "禁用" } else { "启用" }}</button><i />
+                <button on:click=move |_| { editing.set(Some(s.get())); show_form.set(true); }>"编辑"</button><i />
                 <button class="danger" on:click=del>"删除"</button>
             </div>
         </div>
