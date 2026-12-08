@@ -10,7 +10,9 @@ use serde_json::Value as Json;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
-pub use decode::{apply_number, coerce, json_path, word_count, words_to_value};
+pub use decode::{
+    apply_number, coerce, json_path, num_round, value_to_words, word_count, words_to_value,
+};
 pub use schema::validate;
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
@@ -30,6 +32,18 @@ pub enum Error {
 impl Error {
     pub fn msg(s: impl Into<String>) -> Self {
         Error::Msg(s.into())
+    }
+}
+
+impl From<std::io::Error> for Error {
+    fn from(e: std::io::Error) -> Self {
+        Error::Msg(e.to_string())
+    }
+}
+
+impl From<serde_json::Error> for Error {
+    fn from(e: serde_json::Error) -> Self {
+        Error::Msg(e.to_string())
     }
 }
 
@@ -153,10 +167,20 @@ pub struct Sample {
 
 impl Sample {
     pub fn ok(point_id: i64, value: Value) -> Self {
-        Sample { point_id, value: Some(value), error: None, ts: Utc::now() }
+        Sample {
+            point_id,
+            value: Some(value),
+            error: None,
+            ts: Utc::now(),
+        }
     }
     pub fn err(point_id: i64, msg: impl Into<String>) -> Self {
-        Sample { point_id, value: None, error: Some(msg.into()), ts: Utc::now() }
+        Sample {
+            point_id,
+            value: None,
+            error: Some(msg.into()),
+            ts: Utc::now(),
+        }
     }
     pub fn is_ok(&self) -> bool {
         self.value.is_some()

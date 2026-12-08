@@ -1,7 +1,37 @@
 [package]
-name = "lotus-server"
+name = "lotus-bridge"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "LotusBridge edge gateway — single binary with embedded web UI"
+default-run = "lotus-bridge"
+
+[[bin]]
+name = "lotus-bridge"
+path = "src/main.rs"
+
+[features]
+default = ["embed-web"]
+# bake web/dist into the binary; disable to serve the SPA from the vite dev server instead
+embed-web = ["dep:rust-embed", "dep:mime_guess"]
 
 [dependencies]
+lotus-core = { workspace = true }
+lotus-drivers = { workspace = true }
+lotus-engine = { path = "../engine" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+async-trait = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+axum = { version = "0.8", features = ["ws", "macros"] }
+tower-http = { version = "0.7", features = ["trace", "cors"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "chrono", "migrate", "macros"] }
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
+config = { version = "0.15", default-features = false, features = ["toml"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4"] }
+rust-embed = { version = "8", optional = true }
+mime_guess = { version = "2", optional = true }

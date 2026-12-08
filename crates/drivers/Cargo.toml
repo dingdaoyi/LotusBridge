@@ -3,5 +3,27 @@ name = "lotus-drivers"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "LotusBridge southbound protocol drivers (modbus, mqtt, gpio, exec) and northbound sinks"
+
+[features]
+default = ["modbus", "mqtt", "exec", "http"]
+modbus = ["dep:tokio-modbus", "dep:tokio-serial"]
+mqtt = ["dep:rumqttc"]
+exec = []
+http = ["dep:reqwest"]
+# rppal only builds on Linux (Raspberry Pi). Enable there: --features gpio
+gpio = ["dep:rppal"]
 
 [dependencies]
+lotus-core = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+async-trait = { workspace = true }
+tracing = { workspace = true }
+tokio-modbus = { version = "0.17", default-features = false, features = ["tcp", "rtu"], optional = true }
+tokio-serial = { version = "5.5", optional = true }
+rumqttc = { version = "0.25", default-features = false, optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"], optional = true }
+rppal = { version = "0.22", optional = true }

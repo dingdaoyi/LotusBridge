@@ -1,0 +1,12 @@
+services:
+  lotus-bridge:
+    image: dingdaoyi/lotus-bridge:latest
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/data
+      - ./plugins:/opt/lotus/plugins
+    environment:
+      LOTUS_AUTH__PASSWORD: ${LOTUS_PASSWORD:-admin}
+    restart: unless-stopped

@@ -1,0 +1,12 @@
+# LotusBridge 配置。环境变量 LOTUS_* 覆盖（嵌套用双下划线：LOTUS_AUTH__PASSWORD）。
+db = "./data/lotus.db"
+host = "0.0.0.0"
+port = 8000
+log_level = "info"
+
+[auth]
+username = "admin"
+password = "admin"
+# 留空则首次启动自动生成并存入数据库 setting 表
+# secret = "change-me"
+expire_minutes = 1440

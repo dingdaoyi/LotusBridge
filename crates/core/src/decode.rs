@@ -21,8 +21,12 @@ pub fn num_round(x: f64) -> Value {
 }
 
 fn pair(words: &[u16], little: bool) -> Result<[u16; 2]> {
-    let a = *words.first().ok_or_else(|| Error::msg("need 2 registers, got 0"))?;
-    let b = *words.get(1).ok_or_else(|| Error::msg("need 2 registers, got 1"))?;
+    let a = *words
+        .first()
+        .ok_or_else(|| Error::msg("need 2 registers, got 0"))?;
+    let b = *words
+        .get(1)
+        .ok_or_else(|| Error::msg("need 2 registers, got 1"))?;
     Ok(if little { [b, a] } else { [a, b] })
 }
 
@@ -39,7 +43,11 @@ pub fn word_count(ty: &str, d: &Json) -> usize {
     match ty {
         "u32" | "i32" | "f32" => 2,
         "f64" => 4,
-        "string" => d.get("len").and_then(Json::as_u64).unwrap_or(2).clamp(1, 120) as usize,
+        "string" => d
+            .get("len")
+            .and_then(Json::as_u64)
+            .unwrap_or(2)
+            .clamp(1, 120) as usize,
         _ => 1,
     }
 }
@@ -80,7 +88,8 @@ pub fn words_to_value(words: &[u16], d: &Json) -> Result<Value> {
         }
         "f64" => {
             let q = quad(words, little)?;
-            let bits = (q[0] as u64) << 48 | (q[1] as u64) << 32 | (q[2] as u64) << 16 | q[3] as u64;
+            let bits =
+                (q[0] as u64) << 48 | (q[1] as u64) << 32 | (q[2] as u64) << 16 | q[3] as u64;
             f64::from_bits(bits)
         }
         other => return Err(Error::msg(format!("unknown decode.type {other:?}"))),
@@ -95,7 +104,11 @@ pub fn value_to_words(v: Value, d: &Json) -> Result<Vec<u16>> {
     let two = |bits: u32| -> Vec<u16> {
         let hi = (bits >> 16) as u16;
         let lo = bits as u16;
-        if little { vec![lo, hi] } else { vec![hi, lo] }
+        if little {
+            vec![lo, hi]
+        } else {
+            vec![hi, lo]
+        }
     };
     match ty {
         "bool" | "bit" => Ok(vec![(v.as_f64().unwrap_or(0.0) != 0.0) as u16]),
@@ -104,8 +117,17 @@ pub fn value_to_words(v: Value, d: &Json) -> Result<Vec<u16>> {
         "f32" => Ok(two((v.as_f64().unwrap_or(0.0) as f32).to_bits())),
         "f64" => {
             let b = v.as_f64().unwrap_or(0.0).to_bits();
-            let w = [(b >> 48) as u16, (b >> 32) as u16, (b >> 16) as u16, b as u16];
-            Ok(if little { vec![w[3], w[2], w[1], w[0]] } else { w.to_vec() })
+            let w = [
+                (b >> 48) as u16,
+                (b >> 32) as u16,
+                (b >> 16) as u16,
+                b as u16,
+            ];
+            Ok(if little {
+                vec![w[3], w[2], w[1], w[0]]
+            } else {
+                w.to_vec()
+            })
         }
         "string" => {
             let n = word_count(ty, d);
@@ -175,28 +197,55 @@ mod tests {
 
     #[test]
     fn signed_and_wide() {
-        assert_eq!(words_to_value(&[0xFFFF], &json!({"type":"i16"})).unwrap(), Value::Int(-1));
-        assert_eq!(words_to_value(&[0x0001, 0x86A0], &json!({"type":"u32"})).unwrap(), Value::Int(100000));
         assert_eq!(
-            words_to_value(&[0x86A0, 0x0001], &json!({"type":"u32","wordOrder":"little"})).unwrap(),
+            words_to_value(&[0xFFFF], &json!({"type":"i16"})).unwrap(),
+            Value::Int(-1)
+        );
+        assert_eq!(
+            words_to_value(&[0x0001, 0x86A0], &json!({"type":"u32"})).unwrap(),
+            Value::Int(100000)
+        );
+        assert_eq!(
+            words_to_value(
+                &[0x86A0, 0x0001],
+                &json!({"type":"u32","wordOrder":"little"})
+            )
+            .unwrap(),
             Value::Int(100000)
         );
         // f32 25.5 = 0x41CC0000
-        assert_eq!(words_to_value(&[0x41CC, 0x0000], &json!({"type":"f32"})).unwrap(), Value::Float(25.5));
-        assert!(words_to_value(&[1], &json!({"type":"i32"})).unwrap_err().to_string().contains("2 registers"));
+        assert_eq!(
+            words_to_value(&[0x41CC, 0x0000], &json!({"type":"f32"})).unwrap(),
+            Value::Float(25.5)
+        );
+        assert!(words_to_value(&[1], &json!({"type":"i32"}))
+            .unwrap_err()
+            .to_string()
+            .contains("2 registers"));
     }
 
     #[test]
     fn bit_and_string() {
-        assert_eq!(words_to_value(&[0b1010], &json!({"type":"bit","bit":3})).unwrap(), Value::Bool(true));
-        assert_eq!(words_to_value(&[0b1010], &json!({"type":"bit","bit":0})).unwrap(), Value::Bool(false));
+        assert_eq!(
+            words_to_value(&[0b1010], &json!({"type":"bit","bit":3})).unwrap(),
+            Value::Bool(true)
+        );
+        assert_eq!(
+            words_to_value(&[0b1010], &json!({"type":"bit","bit":0})).unwrap(),
+            Value::Bool(false)
+        );
         let s = words_to_value(&[0x4142, 0x4300], &json!({"type":"string","len":2})).unwrap();
         assert_eq!(s, Value::Text("ABC".into()));
     }
 
     #[test]
     fn words_roundtrip() {
-        for d in [json!({"type":"u16"}), json!({"type":"i32"}), json!({"type":"f32","wordOrder":"little"}), json!({"type":"f64"})] {
+        for d in [
+            json!({"type":"u16"}),
+            json!({"type":"i32"}),
+            json!({"type":"f32","wordOrder":"little"}),
+            json!({"type":"f64"}),
+        ] {
             let v = match d["type"].as_str().unwrap() {
                 "u16" => Value::Int(7),
                 "i32" => Value::Int(-12345),
@@ -212,10 +261,22 @@ mod tests {
     #[test]
     fn json_path_and_coerce() {
         let doc = json!({"data":{"temp":"25.6","on":1},"list":[{"x":false}]});
-        assert_eq!(coerce(json_path(&doc, "data.temp").unwrap().clone(), "number").unwrap(), Value::Float(25.6));
-        assert_eq!(coerce(json_path(&doc, "data.on").unwrap().clone(), "boolean").unwrap(), Value::Bool(true));
-        assert_eq!(coerce(json_path(&doc, "list.0.x").unwrap().clone(), "auto").unwrap(), Value::Bool(false));
-        assert_eq!(coerce(json!({"a":1}), "string").unwrap(), Value::Text("{\"a\":1}".into()));
+        assert_eq!(
+            coerce(json_path(&doc, "data.temp").unwrap().clone(), "number").unwrap(),
+            Value::Float(25.6)
+        );
+        assert_eq!(
+            coerce(json_path(&doc, "data.on").unwrap().clone(), "boolean").unwrap(),
+            Value::Bool(true)
+        );
+        assert_eq!(
+            coerce(json_path(&doc, "list.0.x").unwrap().clone(), "auto").unwrap(),
+            Value::Bool(false)
+        );
+        assert_eq!(
+            coerce(json!({"a":1}), "string").unwrap(),
+            Value::Text("{\"a\":1}".into())
+        );
         assert!(coerce(json!({"a":1}), "number").is_err());
         assert!(json_path(&doc, "data.nope").is_none());
     }
