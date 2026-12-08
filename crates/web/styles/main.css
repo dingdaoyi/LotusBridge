@@ -56,7 +56,7 @@ code { font-family: ui-monospace, Menlo, monospace; color: var(--primary); }
 .page { padding: 19px 20px 20px; }
 .page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .page-head h2 { font-size: 18px; }
-.crumbs { display: flex; align-items: center; gap: 8px; color: var(--muted); margin-bottom: 14px; }
+.crumbs { display: flex; align-items: center; gap: 8px; color: var(--muted); margin-bottom: 20px; font-size: 14px; line-height: 20px; }
 .crumbs a { color: var(--muted); } .crumbs a:hover { color: var(--primary); }
 .crumbs .cur { color: var(--title); }
 /* toolbar */
@@ -152,15 +152,14 @@ textarea.input { height: auto; padding: 8px 12px; }
 .tag.warn { background: rgba(245,158,11,.15); color: var(--warning); }
 .tag.info { background: rgba(14,196,202,.12); color: var(--primary); }
 
-/* ───── table ───── */
-.tbl { width: 100%; border-collapse: collapse; background: var(--bg-card); border: 1px solid var(--border-card); border-radius: var(--radius); overflow: hidden; }
-.tbl th, .tbl td { height: 41px; padding: 0 14px; text-align: left; border-bottom: 1px solid var(--divider); }
-.tbl th { color: var(--muted); font-weight: 300; font-size: 14px; background: #0D141B; }
-.tbl td { color: var(--text); }
-.tbl tr:last-child td { border-bottom: 0; }
+/* ───── table: header tinted, 41px rows, hairline separators, actions right-aligned ───── */
+.tbl { width: 100%; border-collapse: collapse; }
+.tbl th, .tbl td { height: 41px; padding: 0 27px; text-align: left; border-bottom: 1px solid #475F78; font-size: 14px; color: var(--title); }
+.tbl th { background: rgba(68, 150, 255, .2); font-weight: 300; }
 .tbl tr:hover td { background: var(--bg-hover); }
-.tbl .ops { display: flex; gap: 14px; }
-.tbl .ops .btn.link { color: var(--primary); }
+.tbl th:last-child, .tbl td:last-child { padding-right: 54px; }
+.tbl .ops { display: flex; justify-content: flex-end; gap: 20px; }
+.tbl .ops .btn.link { color: var(--primary); font-size: 14px; }
 .tbl .val { font-family: ui-monospace, Menlo, monospace; color: var(--title); }
 .tbl .val.err { color: var(--danger); font-family: var(--font); }
 .tbl .num { text-align: right; font-variant-numeric: tabular-nums; }

@@ -143,7 +143,6 @@ fn GroupRow(g: Group, groups: LocalResource<Result<Vec<Group>, crate::api::ApiEr
             <td>{move || g.get().name}</td>
             <td class="num">{move || g.get().point_count}</td>
             <td>{move || g.get().interval_ms} " ms"</td>
-            <td>{move || if g.get().enabled { "启用" } else { "停用" }}</td>
             <td class="ops">
                 <button class="btn link" on:click=move |_| navigate(&format!("/groups/{}/points", g.get().id), NavigateOptions::default())>"点位列表"</button>
                 <button class="btn link" on:click=move |_| { editing.set(Some(g.get())); show_form.set(true); }>"编辑"</button>
@@ -173,9 +172,8 @@ fn PointRow(p: Point, live: RwSignal<HashMap<i64, LiveSample>>, points: LocalRes
             <td>{move || p.get().name}</td>
             <td class="mono">{move || p.get().address}</td>
             <td>{move || p.get().decode.get("type").and_then(Json::as_str).unwrap_or("—").to_string()}</td>
-            <td class="num">{move || p.get().decode.get("scale").map(fmt_json).unwrap_or_else(|| "1".into())}</td>
-            <td class="num">{move || p.get().decode.get("offset").map(fmt_json).unwrap_or_else(|| "0".into())}</td>
             <td>{move || rw_label(&p.get().rw)}</td>
+            <td>{move || p.get().decode.get("scale").map(fmt_json).unwrap_or_else(|| "1".into())}</td>
             <td>{move || p.get().unit.unwrap_or_default()}</td>
             <td><LiveCell point_id=move || p.get().id initial=p.with(|p| (p.value.clone(), p.error.clone())) live /></td>
             <td class="ops">
@@ -332,7 +330,7 @@ pub fn Groups() -> impl IntoView {
             </div>
             <div class="tbl-wrap">
                 <table class="tbl">
-                    <thead><tr><th>"组名称"</th><th class="num">"点位数"</th><th>"采集间隔"</th><th>"状态"</th><th>"操作"</th></tr></thead>
+                    <thead><tr><th>"组名称"</th><th>"点位数"</th><th>"间隔"</th><th>"操作"</th></tr></thead>
                     <tbody>
                         <For each=move || groups.get().and_then(|r| r.ok()).unwrap_or_default() key=|g| g.id let:g>
                             <GroupRow g groups editing show_form />
@@ -456,7 +454,7 @@ pub fn Points() -> impl IntoView {
             </div>
             <table class="tbl">
                 <thead><tr>
-                    <th>"点位名称"</th><th>"节点编号"</th><th>"类型"</th><th class="num">"乘系数"</th><th class="num">"偏移"</th><th>"属性"</th><th>"单位"</th><th>"当前值"</th><th>"操作"</th>
+                    <th>"点位名称"</th><th>"节点编号"</th><th>"类型"</th><th>"属性"</th><th>"精度"</th><th>"单位"</th><th>"当前值"</th><th>"操作"</th>
                 </tr></thead>
                 <tbody>
                     <For each=move || points.get().and_then(|r| r.ok()).map(|p| p.items).unwrap_or_default() key=|p| p.id let:p>
