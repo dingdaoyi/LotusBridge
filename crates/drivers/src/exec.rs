@@ -54,7 +54,7 @@ impl Default for Manifest {
     }
 }
 
-/// `program arg1 arg2` → (program, args). ponytail: no quoting rules; keep args space-free
+/// `program arg1 arg2` → (program, args). No quoting rules; args must be space-free.
 /// or extend to a real lexer if a plugin ever needs it.
 pub fn split_command(cmd: &str) -> (String, Vec<String>) {
     let mut it = cmd.split_whitespace();

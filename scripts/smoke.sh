@@ -63,6 +63,10 @@ echo "## alarm rule + system info"
 curl -sf -X POST "$B/alarm-rules" -H "$H" -H 'content-type: application/json' -d "{\"pointId\":$PT,\"level\":\"critical\",\"max\":19}" | j
 curl -sf "$B/system/info" -H "$H" | j
 
+echo "## update without id in body (PUT uses path id)"
+curl -sf -X PUT "$B/devices/1" -H "$H" -H 'content-type: application/json' -d '{"name":"smoke-renamed","protocol":"modbus-tcp","config":{"host":"127.0.0.1","port":15020,"unitId":1,"timeoutMs":500},"enabled":true}' | j
+curl -sf -X PUT "$B/groups/1" -H "$H" -H 'content-type: application/json' -d '{"deviceId":1,"name":"g-renamed","intervalMs":1000,"timeoutMs":1000,"enabled":true}' | j
+
 echo "## export/import round-trip"
 curl -sf "$B/config/export" -H "$H" > "$DIR/export.json"
 python3 -c "import json; d=json.load(open('$DIR/export.json'))['data']; print({k: len(v) for k, v in d.items() if isinstance(v, list)})"

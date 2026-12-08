@@ -52,7 +52,6 @@ fn Layout() -> impl IntoView {
     let search = move || loc.search.with(|q| q.to_string());
     let badge = Memo::new(move |_| ws::alarms().with(|v| v.len()));
     let navigate = use_navigate();
-    // 页头按设计稿 PageHeader 1440×111：第一行居中 logo+标题，右上用户；第二行（y=79）居中分布的 5 个导航 tab
     view! {
         <header class="hdr">
             <div class="glow" />

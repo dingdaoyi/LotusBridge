@@ -1,6 +1,6 @@
 //! Live events over `/api/ws`. A single global signal holds the latest event; pages react with `Effect`.
-//! Auto-reconnects with a 2 s pause. ponytail: one signal for everything; add per-topic signals if a
-//! page ever needs to filter high-rate batches.
+//! Auto-reconnects with a 2 s pause. One signal holds the latest event; add per-topic
+//! signals if a page ever needs to filter high-rate batches.
 use crate::model::{AlarmEvent, Batch};
 use leptos::prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering};

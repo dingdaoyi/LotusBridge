@@ -1,4 +1,4 @@
-/* LotusBridge v2 —— 数值全部来自 MasterGo 设计稿 DSL（文件 212199985872521），不是像素采样 */
+/* Design tokens. */
 :root {
   --bg-page: #0B0D15;
   --bg-card: #10161D;
@@ -29,7 +29,7 @@ h1, h2, h3, h4 { margin: 0; color: var(--title); font-weight: 300; }
 button { font: inherit; }
 code { font-family: ui-monospace, Menlo, monospace; color: var(--primary); }
 
-/* ───── 页头 PageHeader 1440×111 ───── */
+/* ───── header ───── */
 .hdr { position: relative; height: var(--hdr-h); overflow: hidden; border-bottom: 1px solid #151C26; }
 .hdr .glow { position: absolute; left: 50%; top: -160px; width: 260px; height: 260px; margin-left: -113px; border-radius: 50%;
   background: #1687FF; opacity: .3; filter: blur(122px); pointer-events: none; }
@@ -45,7 +45,7 @@ code { font-family: ui-monospace, Menlo, monospace; color: var(--primary); }
   background: var(--danger); color: #fff; font-size: 10px; line-height: 16px; text-align: center; }
 .hdr .linkbtn { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0; }
 .hdr .linkbtn:hover { color: var(--primary); }
-/* 导航 tab 行：y=79，5 个 tab 在 96px～1340px 之间均匀分布；激活态 #EEF8FA + 青色发光 */
+/* nav tabs: evenly spread along the bottom of the header; active tab glows */
 .nav { position: absolute; left: 96px; right: 100px; bottom: 10px; display: flex; justify-content: space-between; }
 .nav span { display: inline-flex; }
 .nav a { display: inline-flex; align-items: center; gap: 6px; font-size: 18px; line-height: 20px; letter-spacing: .1em; color: var(--muted); text-shadow: none; transition: color .15s; }
@@ -59,7 +59,7 @@ code { font-family: ui-monospace, Menlo, monospace; color: var(--primary); }
 .crumbs { display: flex; align-items: center; gap: 8px; color: var(--muted); margin-bottom: 14px; }
 .crumbs a { color: var(--muted); } .crumbs a:hover { color: var(--primary); }
 .crumbs .cur { color: var(--title); }
-/* 工具栏：y=130，从左 20px 起排：下拉 220 / 输入 220 / 查询 84 / 新增 80，间距 20 */
+/* toolbar */
 .toolbar { display: flex; align-items: center; gap: 20px; margin-bottom: 20px; flex-wrap: wrap; }
 .toolbar .spacer { flex: 1; }
 
@@ -96,7 +96,7 @@ textarea.input { height: auto; padding: 8px 12px; }
 .radio-row { display: flex; gap: 16px; align-items: center; height: 32px; }
 .radio-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 
-/* ───── 设备卡片 453×313 ───── */
+/* ───── device card ───── */
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
 @media (max-width: 1200px) { .cards { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 800px)  { .cards { grid-template-columns: 1fr; } }
@@ -127,8 +127,7 @@ textarea.input { height: auto; padding: 8px 12px; }
 .card.dev .actions button.danger { color: var(--danger); }
 .card.dev .actions i { width: 1px; height: 33px; background: var(--divider); }
 
-/* 通用卡片（北向应用 / 插件）沿用同一外框 */
-/* 通用卡片（北向应用 / 插件）沿用同一外框；内部结构旧式 top/body（待按设计稿逐页对齐） */
+/* generic card (sinks, plugins) */
 .card .top { height: 72px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
 .card .top .name { color: var(--title); font-size: 16px; letter-spacing: .1em; }
 .card .top .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
@@ -153,7 +152,7 @@ textarea.input { height: auto; padding: 8px 12px; }
 .tag.warn { background: rgba(245,158,11,.15); color: var(--warning); }
 .tag.info { background: rgba(14,196,202,.12); color: var(--primary); }
 
-/* ───── 表格（分组管理 / 点位列表：表宽 1400，行高 41）───── */
+/* ───── table ───── */
 .tbl { width: 100%; border-collapse: collapse; background: var(--bg-card); border: 1px solid var(--border-card); border-radius: var(--radius); overflow: hidden; }
 .tbl th, .tbl td { height: 41px; padding: 0 14px; text-align: left; border-bottom: 1px solid var(--divider); }
 .tbl th { color: var(--muted); font-weight: 300; font-size: 14px; background: #0D141B; }
@@ -166,7 +165,7 @@ textarea.input { height: auto; padding: 8px 12px; }
 .tbl .val.err { color: var(--danger); font-family: var(--font); }
 .tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
 
-/* ───── 分页 Group 2657：386×32 右下；页码 32×32，当前页青色 ───── */
+/* ───── pager ───── */
 .pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 20px; color: var(--muted); font-size: 12px; }
 .pager button { min-width: 32px; height: 32px; border-radius: var(--radius-sm); border: 1px solid transparent; background: none; color: var(--muted); cursor: pointer; }
 .pager button.cur { color: var(--primary); border-color: var(--border-card-top); background: linear-gradient(180deg, rgba(47, 182, 255, .24), rgba(19, 23, 32, 0)); }

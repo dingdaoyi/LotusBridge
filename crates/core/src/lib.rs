@@ -119,6 +119,7 @@ impl Rw {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Device {
+    #[serde(default)]
     pub id: i64,
     pub name: String,
     pub protocol: String,
@@ -130,6 +131,7 @@ pub struct Device {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Group {
+    #[serde(default)]
     pub id: i64,
     pub device_id: i64,
     pub name: String,

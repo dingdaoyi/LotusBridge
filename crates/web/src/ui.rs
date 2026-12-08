@@ -63,7 +63,7 @@ pub fn Dialog(open: RwSignal<bool>, #[prop(into)] title: Signal<String>, #[prop(
     }
 }
 
-/// Simple "confirm" via the native dialog — ponytail: no custom confirm component until one is needed.
+/// Native `confirm()`; swap for a custom dialog only if styling ever matters.
 pub fn confirm(msg: &str) -> bool {
     window().confirm_with_message(msg).unwrap_or(false)
 }
@@ -85,7 +85,7 @@ pub fn confirm_msg(prefix: &str, name: &str, suffix: &str) -> bool {
     confirm(&format!("{prefix}「{name}」{suffix}"))
 }
 
-/// Inline SVG standing in for the isometric device illustration in the design.
+/// Inline SVG device illustration (fallback where no artwork is available).
 #[component]
 pub fn DeviceArt(#[prop(into)] online: Signal<bool>, #[prop(into)] danger: Signal<bool>) -> impl IntoView {
     let stroke = move || if danger.get() { "#e13344" } else if online.get() { "#22bec2" } else { "#58898a" };
@@ -112,7 +112,6 @@ pub fn Tag(#[prop(into)] text: Signal<String>, #[prop(optional)] level: &'static
 
 /// Device status → (label, tag class).
 pub fn status_tag(state: &str) -> (&'static str, &'static str, &'static str) {
-    // 文案按设计稿：链接中 / 已断开 / 正常
     match state {
         "online" => ("正常", "ok", "on"),
         "connecting" => ("链接中", "info", "on"),
@@ -284,7 +283,7 @@ fn SchemaField(key: String, prop: Json, value: RwSignal<Json>, #[prop(into)] req
             set_path(&value, &key, j);
         }
     };
-    // StoredValue is Copy, so the children closures below (which must be `Fn`) can capture it
+    // Copy, so the `Fn` children closures below can capture it
     let commit = StoredValue::new(commit);
     if let Some(opts) = prop.get("enum").and_then(Json::as_array) {
         let options: Vec<String> = opts.iter().map(fmt_json).collect();

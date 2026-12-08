@@ -100,13 +100,11 @@ fn DeviceCard(d: Device, devices: LocalResource<Result<Vec<Device>, crate::api::
             }
         })
     };
-    // 切图：链接中=蓝色发光 / 已断开=灰色 / 错误=橙色（来自设计稿 images/）
     let art = Memo::new(move |_| match st.get().0.as_str() {
         "online" | "connecting" | "unknown" if d.get().enabled => "/art/device-online.png",
         "error" => "/art/device-error.png",
         _ => "/art/device-offline.png",
     });
-    // 卡片 453×313：左列 142 宽（状态文字 + 142×109 插画），右列 x=182 起（名称 16 / 插件·延时 12 / 数字 30），底部分隔线 + 5 个文字链
     view! {
         <div class=move || format!("card dev {}", if online.get() { "on" } else if st.get().0 == "error" { "err" } else { "off" })>
             <div class="art-col">

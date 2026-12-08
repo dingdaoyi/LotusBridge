@@ -1,5 +1,5 @@
 //! `GET /api/ws?token=` — live samples, alarms and device status.
-//! ponytail: no per-client filtering or throttling yet; poller intervals bound the rate. Add a
+//! No per-client filtering or throttling yet; poller intervals bound the rate. Add a
 //! `{"type":"subscribe","pointIds":[…]}` filter when a client needs a subset.
 use crate::state::AppState;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
