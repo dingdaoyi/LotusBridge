@@ -1,64 +1,27 @@
-[package]
-name = "lotus-bridge"
-version = "0.1.0"
-edition = "2021"
-
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 [workspace]
-members = [
-    "protocol/protocol-core",
-    "protocol/protocol-modbus",
-    "protocol/protocol-raspberry-gpio",
-    "data-export/export-core",
-    "data-export/export-xiaozhiyun",
-]
+resolver = "2"
+members = ["crates/core", "crates/drivers", "crates/engine", "crates/server"]
 
-[target.armv7-unknown-linux-gnueabihf]
-#linker = "arm-linux-gnueabihf-gcc"
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "GPL-3.0"
+repository = "https://github.com/dingdaoyi/LotusBridge"
 
-[features]
-modbus-tcp = ["protocol-modbus/modbus-tcp"]
-modbus-rtu = ["protocol-modbus/modbus-rtu"]
-xiaozhiyun-push = ["export-xiaozhiyun"]
-default=["modbus-tcp","xiaozhiyun-push","modbus-rtu"]
-
-[dependencies]
-protocol-core = { path = "./protocol/protocol-core" }
-export-core = { path = "data-export/export-core" }
-export-xiaozhiyun = { path = "data-export/export-xiaozhiyun",optional = true }
-protocol-modbus = { path = "protocol/protocol-modbus", optional = true }
-axum = { version = "0.6.20", features = ["macros"] }
-rand = "0.8.5"
-sqlx = { version = "0.7.0-alpha.3", features = ["runtime-tokio", "sqlite", "chrono"] }
-# 解决交叉编译的问题,具体查看官方文档
-rusqlite = {version="0.29.0",features=["bundled"]}
+[workspace.dependencies]
+tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1" }
-# 日期插件
-chrono = { version = "0.4.26", features = ["serde"] }
-config = "0.13.3"
-serde_yaml = "0.9"
-# 生成getter
-derive-getters = "0.3.0"
-tokio = { version = "1.28", features = ["macros", "rt-multi-thread"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+anyhow = "1"
+async-trait = "0.1"
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-# 动态库加载
-libloading = "0.8.0"
-# 校验器 跟java validate类似
-validator = {version="0.16.0",features = ["derive"]}
-thiserror = "1.0.40"
-#添加认证的依赖
-jsonwebtoken = "8.3"
-headers = "0.3"
-once_cell="1.18"
-state = "0.6"
-futures="0.3"
-# 依赖为啥不传递??
-pharos = "0.5"
-lazy_static = "1.4"
-paste = "1"
-# 可以做swagger的,暂时不管
-#utoipa-swagger-ui = { version = "3", features = ["axum"] }
-#utoipa = { version = "3", features = ["axum_extras"] }
-serial2="0.2.1"
+lotus-core = { path = "crates/core" }
+lotus-drivers = { path = "crates/drivers" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
