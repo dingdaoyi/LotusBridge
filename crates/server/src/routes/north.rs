@@ -351,18 +351,25 @@ pub struct UploadPlugin {
 
 pub async fn upload_plugin(State(app): State<AppState>, user: crate::auth::User, Body(req): Body<UploadPlugin>) -> ApiResult<Json> {
     let fname = req.filename.trim();
+    let cmd = write_plugin_file(fname, &req.content)?;
+    tracing::info!(by = %user.name, file = %fname, "plugin uploaded");
+    create_plugin(State(app), user, Body(CreatePlugin { name: req.name, kind: req.kind, command: cmd, enabled: true })).await
+}
+
+/// Write a script into `plugins/` and return the command that runs it.
+fn write_plugin_file(fname: &str, content: &str) -> Result<String, AppError> {
     let safe = !fname.is_empty() && fname.len() < 120 && !fname.contains(['/', '\\']) && !fname.starts_with('.');
     let ext_ok = fname.ends_with(".py") || fname.ends_with(".sh");
     if !safe || !ext_ok {
         return Err(AppError::bad_request("文件名只能含 .py / .sh 且不能有路径"));
     }
-    if req.content.trim().is_empty() {
+    if content.trim().is_empty() {
         return Err(AppError::bad_request("文件内容为空"));
     }
     let dir = std::path::Path::new("plugins");
     std::fs::create_dir_all(dir).map_err(AppError::internal)?;
     let path = dir.join(fname);
-    std::fs::write(&path, &req.content).map_err(|e| AppError::internal(format!("写入 {} 失败: {e}", path.display())))?;
+    std::fs::write(&path, content).map_err(|e| AppError::internal(format!("写入 {} 失败: {e}", path.display())))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -370,9 +377,94 @@ pub async fn upload_plugin(State(app): State<AppState>, user: crate::auth::User,
             let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
         }
     }
-    let cmd = if fname.ends_with(".sh") { format!("sh {}", path.display()) } else { format!("python3 {}", path.display()) };
-    tracing::info!(by = %user.name, file = %path.display(), "plugin uploaded");
-    create_plugin(State(app), user, Body(CreatePlugin { name: req.name, kind: req.kind, command: cmd, enabled: true })).await
+    Ok(if fname.ends_with(".sh") { format!("sh {}", path.display()) } else { format!("python3 {}", path.display()) })
+}
+
+// ─────────── 插件中心：独立仓库里的 index.json ───────────
+
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CenterPlugin {
+    pub name: String,
+    pub kind: String,
+    pub version: String,
+    pub label: String,
+    pub description: String,
+    /// File to download, relative to the index URL's directory.
+    pub entry: String,
+    #[serde(default)]
+    pub installed: bool,
+}
+
+#[derive(Deserialize)]
+struct CenterIndex {
+    plugins: Vec<CenterPlugin>,
+}
+
+#[derive(Deserialize)]
+pub struct InstallFromCenter {
+    pub name: String,
+}
+
+fn http_get(url: &str) -> Result<String, AppError> {
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(20))).build().into();
+    let mut resp = agent
+        .get(url)
+        .call()
+        .map_err(|e| AppError::bad_request(format!("请求 {url} 失败: {e}")))?;
+    resp.body_mut().read_to_string().map_err(|e| AppError::bad_request(format!("读取 {url} 失败: {e}")))
+}
+
+/// Index cached for 5 min; `installed` is computed per request.
+async fn center_index(app: &AppState) -> Result<Vec<CenterPlugin>, AppError> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<(std::time::Instant, Vec<CenterPlugin>)>> = std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new((std::time::Instant::now() - std::time::Duration::from_secs(3600), vec![])));
+    let mut list = {
+        let g = cache.lock().map_err(|_| AppError::internal("插件中心缓存锁"))?;
+        if g.0.elapsed() < std::time::Duration::from_secs(300) { g.1.clone() } else { vec![] }
+    };
+    if list.is_empty() {
+        let url = app.cfg.plugin_center_url.clone();
+        if url.trim().is_empty() {
+            return Ok(vec![]);
+        }
+        list = tokio::task::spawn_blocking(move || -> Result<Vec<CenterPlugin>, AppError> {
+            let body = http_get(&url)?;
+            serde_json::from_str::<CenterIndex>(&body).map(|i| i.plugins).map_err(|e| AppError::bad_request(format!("index.json 解析失败: {e}")))
+        })
+        .await
+        .map_err(AppError::internal)??;
+        if let Ok(mut g) = cache.lock() {
+            *g = (std::time::Instant::now(), list.clone());
+        }
+    }
+    let installed: std::collections::HashSet<String> =
+        sqlx::query_scalar::<_, String>("SELECT name FROM plugin").fetch_all(&app.db).await?.into_iter().collect();
+    for p in &mut list {
+        p.installed = installed.contains(&p.name);
+    }
+    Ok(list)
+}
+
+pub async fn list_center(State(app): State<AppState>) -> ApiResult<Json> {
+    let list = center_index(&app).await?;
+    Ok(R::ok(serde_json::to_value(list).map_err(|e| AppError::internal(e.to_string()))?))
+}
+
+pub async fn install_from_center(State(app): State<AppState>, user: crate::auth::User, Body(req): Body<InstallFromCenter>) -> ApiResult<Json> {
+    let list = center_index(&app).await?;
+    let p = list.iter().find(|p| p.name == req.name).ok_or_else(|| AppError::not_found("插件中心里的插件"))?.clone();
+    let entry = p.entry.trim().trim_start_matches('/').to_string();
+    if entry.is_empty() || entry.contains("..") || entry.contains("://") {
+        return Err(AppError::bad_request("插件入口文件不合法"));
+    }
+    let base = app.cfg.plugin_center_url.trim().trim_end_matches("index.json").trim_end_matches('/');
+    let url = format!("{base}/{entry}");
+    let content = tokio::task::spawn_blocking(move || http_get(&url)).await.map_err(AppError::internal)??;
+    let fname = format!("{}.{}", p.name, if entry.ends_with(".sh") { "sh" } else { "py" });
+    let cmd = write_plugin_file(&fname, &content)?;
+    tracing::info!(by = %user.name, plugin = %p.name, "plugin installed from center");
+    create_plugin(State(app), user, Body(CreatePlugin { name: p.name, kind: p.kind, command: cmd, enabled: true })).await
 }
 
 #[derive(Deserialize)]

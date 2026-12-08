@@ -8,6 +8,7 @@
 //! username = "admin"
 //! password = "admin"
 //! expire_minutes = 1440
+//! plugin_center_url = "https://raw.githubusercontent.com/dingdaoyi/lotus-plugins/main/index.json"
 //! ```
 use anyhow::{Context, Result};
 use serde::Deserialize;
@@ -20,6 +21,8 @@ pub struct Config {
     pub port: u16,
     pub log_level: String,
     pub auth: AuthCfg,
+    /// 「插件中心」索引地址；留空则不显示插件中心。
+    pub plugin_center_url: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -40,6 +43,7 @@ impl Default for Config {
             port: 8000,
             log_level: "info".into(),
             auth: AuthCfg::default(),
+            plugin_center_url: "https://raw.githubusercontent.com/dingdaoyi/lotus-plugins/main/index.json".into(),
         }
     }
 }

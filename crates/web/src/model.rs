@@ -99,6 +99,18 @@ pub struct SinkKind {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
+pub struct CenterPlugin {
+    pub name: String,
+    pub kind: String,
+    pub version: String,
+    pub label: String,
+    pub description: String,
+    pub entry: String,
+    pub installed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Plugin {
     pub id: i64,
     pub name: String,

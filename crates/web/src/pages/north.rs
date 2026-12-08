@@ -293,29 +293,108 @@ fn SinkForm(open: RwSignal<bool>, editing: RwSignal<Option<Sink>>, sinks: LocalR
 
 #[component]
 pub fn Plugins() -> impl IntoView {
-    let loc = use_location();
-    let tab = Memo::new(move |_| if loc.search.with(|q| q.to_string()).contains("tab=market") { "market" } else { "installed" });
-    let navigate = use_navigate();
-    let navigate2 = navigate.clone();
+    let tab = RwSignal::new("builtin".to_string());
+    let protocols = LocalResource::new(|| Api::get::<Vec<ProtocolMeta>>("/protocols"));
+    let plugins = LocalResource::new(|| Api::get::<Vec<Plugin>>("/plugins"));
+    let center = LocalResource::new(|| Api::get::<Vec<CenterPlugin>>("/plugin-center"));
+    let tabs = [("builtin", "默认插件"), ("center", "插件中心"), ("import", "手动导入"), ("installed", "已安装")];
     view! {
         <div class="page">
             <div class="tabs">
-                <button class=move || (tab.get() == "market").then_some("active").unwrap_or("") on:click=move |_| navigate("/plugins?tab=market", NavigateOptions::default())>"插件市场"</button>
-                <button class=move || (tab.get() == "installed").then_some("active").unwrap_or("") on:click=move |_| navigate2("/plugins", NavigateOptions::default())>"已安装"</button>
+                <For each=move || tabs.to_vec() key=|t| t.0 let:t>
+                    <button class=move || (tab.get() == t.0).then_some("active").unwrap_or("") on:click=move |_| tab.set(t.0.to_string())>{t.1}</button>
+                </For>
             </div>
-            <Show when=move || tab.get() == "market" fallback=|| view! { <InstalledPlugins /> }>
-                <PluginMarket />
-            </Show>
+            <Show when=move || tab.get() == "builtin"><BuiltinList protocols plugins /></Show>
+            <Show when=move || tab.get() == "center"><CenterList center plugins protocols /></Show>
+            <Show when=move || tab.get() == "import"><ImportForm plugins protocols /></Show>
+            <Show when=move || tab.get() == "installed"><InstalledList plugins protocols /></Show>
         </div>
     }
 }
 
-/// 市场：内置协议卡片 + 「安装」一个脚本插件（填命令或上传 .py）。
 #[component]
-fn PluginMarket() -> impl IntoView {
-    let protocols = LocalResource::new(|| Api::get::<Vec<ProtocolMeta>>("/protocols"));
-    let plugins = LocalResource::new(|| Api::get::<Vec<Plugin>>("/plugins"));
-    let show = RwSignal::new(false);
+fn BuiltinList(protocols: LocalResource<Result<Vec<ProtocolMeta>, crate::api::ApiErr>>, plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>) -> impl IntoView {
+    let builtin = Memo::new(move |_| protocols.get().and_then(|r| r.ok()).unwrap_or_default().into_iter().filter(|p| p.builtin).collect::<Vec<_>>());
+    view! {
+        <>
+            <div class="toolbar"><span class="muted">"内置协议随网关发布，无需安装；在「向南链接 → 新增」里直接选择"</span></div>
+            <div class="cards">
+                <For each=move || builtin.get() key=|p| p.name.clone() let:p>
+                    <ProtocolCard p />
+                </For>
+            </div>
+        </>
+    }
+}
+
+#[component]
+fn CenterList(center: LocalResource<Result<Vec<CenterPlugin>, crate::api::ApiErr>>, plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>, protocols: LocalResource<Result<Vec<ProtocolMeta>, crate::api::ApiErr>>) -> impl IntoView {
+    let kind = RwSignal::new(String::new());
+    let q = RwSignal::new(String::new());
+    let list = Memo::new(move |_| {
+        let (k, q) = (kind.get(), q.get().trim().to_string());
+        center.get().and_then(|r| r.ok()).unwrap_or_default().into_iter()
+            .filter(|p| (k.is_empty() || p.kind == k) && (q.is_empty() || p.label.contains(&q) || p.name.contains(&q))).collect::<Vec<_>>()
+    });
+    view! {
+        <>
+            <div class="toolbar">
+                <select class="select w220" on:change=move |e| kind.set(event_target_value(&e))>
+                    <option value="">"全部"</option><option value="protocol">"协议"</option><option value="sink">"应用"</option>
+                </select>
+                <TextInput value=q placeholder="搜索插件" />
+            </div>
+            {move || center.get().and_then(|r| r.err()).map(|e| view! { <div class="empty">{format!("插件中心不可用：{}", e.msg)}</div> })}
+            <table class="tbl">
+                <thead><tr><th>"名称"</th><th>"类型"</th><th>"版本"</th><th>"说明"</th><th>"操作"</th></tr></thead>
+                <tbody>
+                    <For each=move || list.get() key=|p| p.name.clone() let:p>
+                        <CenterRow p center plugins protocols />
+                    </For>
+                </tbody>
+            </table>
+        </>
+    }
+}
+
+#[component]
+fn CenterRow(p: CenterPlugin, center: LocalResource<Result<Vec<CenterPlugin>, crate::api::ApiErr>>, plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>, protocols: LocalResource<Result<Vec<ProtocolMeta>, crate::api::ApiErr>>) -> impl IntoView {
+    let p = RwSignal::new(p);
+    let busy = RwSignal::new(false);
+    let install = move |_| {
+        busy.set(true);
+        let name = p.with(|p| p.name.clone());
+        spawn_local(async move {
+            match Api::post_json::<Json>("/plugin-center/install", json!({ "name": name })).await {
+                Ok(_) => {
+                    toast("ok", "安装成功");
+                    plugins.refetch();
+                    protocols.refetch();
+                    center.refetch();
+                }
+                Err(e) => toast("err", &e.msg),
+            }
+            busy.set(false);
+        })
+    };
+    view! {
+        <tr>
+            <td><b>{move || p.with(|p| p.label.clone())}</b><div class="muted mono" style="font-size:12px">{move || p.with(|p| p.name.clone())}</div></td>
+            <td style="white-space:nowrap">{move || if p.with(|p| p.kind == "protocol") { "协议" } else { "应用" }}</td>
+            <td class="mono" style="white-space:nowrap">{move || p.with(|p| p.version.clone())}</td>
+            <td class="muted">{move || p.with(|p| p.description.clone())}</td>
+            <td class="ops">
+                <Show when=move || !p.with(|p| p.installed) fallback=|| view! { <span class="tag ok">"已安装"</span> }>
+                    <button class="btn primary sm" disabled=move || busy.get() on:click=install>"安装"</button>
+                </Show>
+            </td>
+        </tr>
+    }
+}
+
+#[component]
+fn ImportForm(plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>, protocols: LocalResource<Result<Vec<ProtocolMeta>, crate::api::ApiErr>>) -> impl IntoView {
     let name = RwSignal::new(String::new());
     let kind = RwSignal::new("protocol".to_string());
     let command = RwSignal::new(String::new());
@@ -343,11 +422,11 @@ fn PluginMarket() -> impl IntoView {
             match r {
                 Ok(_) => {
                     toast("ok", "安装成功");
-                    show.set(false);
                     name.set(String::new());
                     command.set(String::new());
                     file_name.set(String::new());
                     file_content.set(String::new());
+                    err.set(None);
                     plugins.refetch();
                     protocols.refetch();
                 }
@@ -356,23 +435,7 @@ fn PluginMarket() -> impl IntoView {
         });
     };
     view! {
-        <div class="toolbar">
-            <span class="muted">"内置协议开箱即用；脚本插件用 Python/shell 写，一行一个 JSON，见 plugins/lotus_plugin.py"</span>
-            <div class="spacer" />
-            <button class="btn primary" on:click=move |_| { err.set(None); show.set(true); }>"⤒ 安装插件"</button>
-        </div>
-        <div class="cards">
-            <For each=move || protocols.get().and_then(|r| r.ok()).unwrap_or_default() key=|p| p.name.clone() let:p>
-                <ProtocolCard p />
-            </For>
-            <For each=move || plugins.get().and_then(|r| r.ok()).unwrap_or_default().into_iter().filter(|p| p.kind == "protocol") key=|p| p.id let:p>
-                <PluginCard p plugins protocols />
-            </For>
-        </div>
-        <Dialog open=show title="安装插件".to_string() size="sm" footer=Arc::new(move || view! {
-            <button class="btn primary" on:click=install>"安装"</button>
-            <button class="btn" on:click=move |_| show.set(false)>"取消"</button>
-        }.into_any())>
+        <div class="card" style="max-width:760px;padding:20px">
             <div class="form-grid">
                 <Field label="插件名" required=true help="字母数字 - _，安装后作为协议名"><TextInput value=name placeholder="如 my-driver" /></Field>
                 <Field label="类型" required=true>
@@ -394,26 +457,21 @@ fn PluginMarket() -> impl IntoView {
                     </div>
                 </div>
             </div>
+            <div class="mt16 row">
+                <button class="btn primary" on:click=install>"安装"</button>
+                <span class="muted">"脚本协议：stdin/stdout 一行一个 JSON，模板见 plugins/lotus_plugin.py"</span>
+            </div>
             {move || err.get().map(|e| view! { <div class="err mt8">{e}</div> })}
-        </Dialog>
+        </div>
     }
 }
 
 #[component]
-fn InstalledPlugins() -> impl IntoView {
-    let plugins = LocalResource::new(|| Api::get::<Vec<Plugin>>("/plugins"));
-    let protocols = LocalResource::new(|| Api::get::<Vec<ProtocolMeta>>("/protocols"));
+fn InstalledList(plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>, protocols: LocalResource<Result<Vec<ProtocolMeta>, crate::api::ApiErr>>) -> impl IntoView {
     view! {
         <>
-            <div class="toolbar">
-                <span class="muted">"内置协议不可删除；脚本插件可停用 / 测试 / 删除"</span>
-                <div class="spacer" />
-                <a class="btn primary" href="/plugins?tab=market">"⤒ 安装插件"</a>
-            </div>
+            <div class="toolbar"><span class="muted">"脚本插件可停用 / 测试 / 删除；内置协议不可删除"</span></div>
             <div class="cards">
-                <For each=move || protocols.get().and_then(|r| r.ok()).unwrap_or_default() key=|p| p.name.clone() let:p>
-                    <ProtocolCard p />
-                </For>
                 <For each=move || plugins.get().and_then(|r| r.ok()).unwrap_or_default() key=|p| p.id let:p>
                     <PluginCard p plugins protocols />
                 </For>

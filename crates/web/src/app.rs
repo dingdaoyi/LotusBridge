@@ -3,7 +3,7 @@ use crate::{api, pages, ws};
 use leptos::prelude::*;
 use leptos_router::{components::*, hooks::*, path, NavigateOptions};
 
-const NAV: &[(&str, &str, &str)] = &[("/devices", "⌁", "向南链接"), ("/sinks", "⇄", "向北应用"), ("/plugins?tab=market", "⧉", "安装插件"), ("/plugins", "▦", "插件管理"), ("/system", "⚙", "系统管理")];
+const NAV: &[(&str, &str, &str)] = &[("/devices", "⌁", "向南链接"), ("/sinks", "⇄", "向北应用"), ("/plugins", "⧉", "插件"), ("/system", "⚙", "系统管理")];
 
 #[component]
 pub fn App() -> impl IntoView {
@@ -29,14 +29,9 @@ pub fn App() -> impl IntoView {
     }
 }
 
-fn is_active(path: String, search: String, href: &str) -> bool {
-    let (base, query) = href.split_once('?').map_or((href, ""), |(a, b)| (a, b));
-    let on_section = path == base || (base != "/" && path.starts_with(&format!("{base}/")));
-    if base == "/plugins" {
-        let market = search.contains("tab=market");
-        return on_section && market == !query.is_empty();
-    }
-    on_section
+fn is_active(path: String, href: &str) -> bool {
+    let base = href.split('?').next().unwrap_or(href);
+    path == base || (base != "/" && path.starts_with(&format!("{base}/")))
 }
 
 #[component]
@@ -49,7 +44,6 @@ fn Layout() -> impl IntoView {
     ws::connect();
     let loc = use_location();
     let path = move || loc.pathname.with(|p| p.to_string());
-    let search = move || loc.search.with(|q| q.to_string());
     let badge = Memo::new(move |_| ws::alarms().with(|v| v.len()));
     let navigate = use_navigate();
     view! {
@@ -68,7 +62,7 @@ fn Layout() -> impl IntoView {
             </div>
             <nav class="nav">
                 <For each=move || NAV.to_vec() key=|n| n.0 let:n>
-                    <span class=move || is_active(path(), search(), n.0).then_some("active").unwrap_or("")><A href=n.0><i class="ico">{n.1}</i><span>{n.2}</span></A></span>
+                    <span class=move || is_active(path(), n.0).then_some("active").unwrap_or("")><A href=n.0><i class="ico">{n.1}</i><span>{n.2}</span></A></span>
                 </For>
             </nav>
         </header>

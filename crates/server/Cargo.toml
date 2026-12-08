@@ -33,5 +33,6 @@ jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 config = { version = "0.15", default-features = false, features = ["toml"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4"] }
+ureq = "3"
 rust-embed = { version = "8", optional = true }
 mime_guess = { version = "2", optional = true }

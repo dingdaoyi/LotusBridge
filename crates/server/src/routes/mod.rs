@@ -83,6 +83,8 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/plugins/{id}/test", post(north::test_plugin))
         .route("/plugins/upload", post(north::upload_plugin))
+        .route("/plugin-center", get(north::list_center))
+        .route("/plugin-center/install", post(north::install_from_center))
         // 告警
         .route(
             "/alarm-rules",
