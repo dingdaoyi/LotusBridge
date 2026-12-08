@@ -112,15 +112,21 @@ fn SinkCard(s: Sink, sinks: LocalResource<Result<Vec<Sink>, crate::api::ApiErr>>
 fn ProtocolCard(p: ProtocolMeta) -> impl IntoView {
     let p = RwSignal::new(p);
     view! {
-        <div class="card">
-            <div class="top"><span class="tag">{move || if p.get().builtin { "内置" } else { "插件" }}</span><div style="text-align:right"><div class="name">{move || p.get().label}</div><div class="sub mono">{move || p.get().name}</div></div></div>
-            <div class="body"><div class="art"><DeviceArt online=true danger=false /></div><div class="stat"><div class="n">{move || p.get().point_columns.len()}</div><div class="l">"表格列"</div></div></div>
-            <div class="fields">
-                <span>"模式"</span><b>{move || match p.get().kind.as_str() { "poll" => "轮询", "push" => "推送", _ => "轮询+推送" }.to_string()}</b>
-                <span>"配置项"</span><b>{move || p.get().device_schema.get("properties").and_then(Json::as_object).map(|m| m.len()).unwrap_or(0)}</b>
+        <div class="card dev plug">
+            <div class="art-col">
+                <span class="st">{move || if p.get().builtin { "内置" } else { "插件" }}</span>
+                <img class="art" src="/art/device-online.png" alt="" />
+            </div>
+            <div class="info">
+                <div class="name">{move || p.get().label}</div>
+                <div class="kv">
+                    <span>"标识："</span><b class="mono">{move || p.get().name}</b>
+                    <span>"模式："</span><b>{move || match p.get().kind.as_str() { "poll" => "轮询", "push" => "推送", _ => "轮询+推送" }.to_string()}</b>
+                    <span>"配置项："</span><b>{move || p.get().device_schema.get("properties").and_then(Json::as_object).map(|m| m.len()).unwrap_or(0)}</b>
+                </div>
             </div>
             <div class="actions">
-                <a class="btn link" href="/devices" style="flex:1;display:flex;align-items:center;justify-content:center">"去使用"</a>
+                <a href="/devices">"去使用"</a>
             </div>
         </div>
     }
@@ -155,16 +161,22 @@ fn PluginCard(p: Plugin, plugins: LocalResource<Result<Vec<Plugin>, crate::api::
         }
     };
     view! {
-        <div class=move || if p.get().registered { "card" } else { "card off" }>
-            <div class="top"><span class=move || if p.get().registered { "tag ok" } else { "tag err" }>{move || if p.get().registered { "已注册" } else { "启动失败" }}</span><div style="text-align:right"><div class="name">{move || p.get().name}</div><div class="sub mono">{move || p.get().manifest.get("version").and_then(Json::as_str).unwrap_or("0").to_string()}</div></div></div>
-            <div class="fields" style="grid-template-columns:1fr 1fr">
-                <span>"类型"</span><b>{move || if p.get().kind == "protocol" { "协议" } else { "北向" }}</b>
-                <span>"标签"</span><b>{move || p.get().manifest.get("label").and_then(Json::as_str).unwrap_or("").to_string()}</b>
-                <span>"命令"</span><b class="mono">{move || p.get().command}</b>
+        <div class="card dev plug">
+            <div class="art-col">
+                <span class="st">{move || if p.get().kind == "protocol" { "协议" } else { "应用" }}</span>
+                <img class="art" src=move || if p.get().registered { "/art/device-online.png" } else { "/art/device-error.png" } alt="" />
+            </div>
+            <div class="info">
+                <div class="name">{move || p.get().name}</div>
+                <div class="kv">
+                    <span>"版本："</span><b>{move || p.get().manifest.get("version").and_then(Json::as_str).unwrap_or("0").to_string()}</b>
+                    <span>"状态："</span><b>{move || match (p.get().registered, p.get().enabled) { (true, true) => "已注册 · 启用", (true, false) => "已注册 · 停用", _ => "启动失败" }.to_string()}</b>
+                    <span>"命令："</span><b class="mono">{move || p.get().command}</b>
+                </div>
             </div>
             <div class="actions">
-                <button on:click=toggle>{move || if p.get().enabled { "停用" } else { "启用" }}</button>
-                <button on:click=test>"测试"</button>
+                <button on:click=toggle>{move || if p.get().enabled { "停用" } else { "启用" }}</button><i />
+                <button on:click=test>"测试"</button><i />
                 <button class="danger" on:click=del>"删除"</button>
             </div>
         </div>
@@ -512,11 +524,25 @@ fn ImportForm(plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>, p
 
 #[component]
 fn InstalledList(plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>, protocols: LocalResource<Result<Vec<ProtocolMeta>, crate::api::ApiErr>>) -> impl IntoView {
+    let kind = RwSignal::new(String::new());
+    let q = RwSignal::new(String::new());
+    let list = Memo::new(move |_| {
+        let (k, q) = (kind.get(), q.get().trim().to_string());
+        plugins.get().and_then(|r| r.ok()).unwrap_or_default().into_iter()
+            .filter(|p| (k.is_empty() || p.kind == k) && (q.is_empty() || p.name.contains(&q))).collect::<Vec<_>>()
+    });
     view! {
         <>
-            <div class="toolbar"><span class="muted">"脚本插件可停用 / 测试 / 删除；内置协议不可删除"</span></div>
+            <div class="toolbar">
+                <select class="select w220" on:change=move |e| kind.set(event_target_value(&e))>
+                    <option value="">"全部"</option><option value="protocol">"协议"</option><option value="sink">"应用"</option>
+                </select>
+                <TextInput value=q placeholder="协议名称" />
+                <button class="btn primary" on:click=move |_| plugins.refetch()>"🔍 查询"</button>
+                <button class="btn primary" on:click=move |_| { let t = *PLUGIN_TAB.get().expect("tab"); t.set("import".into()); }>"⤒ 安装插件"</button>
+            </div>
             <div class="cards">
-                <For each=move || plugins.get().and_then(|r| r.ok()).unwrap_or_default() key=|p| p.id let:p>
+                <For each=move || list.get() key=|p| p.id let:p>
                     <PluginCard p plugins protocols />
                 </For>
             </div>

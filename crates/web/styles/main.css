@@ -116,7 +116,8 @@ textarea.input { height: auto; padding: 8px 12px; }
 .card.dev .kv { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; margin-top: 12px; font-size: 12px; line-height: 30px; }
 .card.dev .kv span { color: var(--muted); } .card.dev .kv b { color: var(--title); font-weight: 300; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .card.dev.plug { height: 287px; }
-.card.dev.plug .actions button:disabled { color: var(--off); cursor: default; text-shadow: none; }
+.card.dev.plug .actions a { color: var(--primary); font-size: 14px; }
+.card.dev.plug .actions a:hover { text-shadow: 0 0 8px var(--primary-glow); }
 .card.dev .stats { display: grid; grid-template-columns: 1fr 1fr; margin-top: 27px; text-align: center; }
 .card.dev .stat .n { color: var(--title); font-size: 30px; line-height: 22px; font-weight: 300; }
 .card.dev .stat .l { color: var(--title); font-size: 14px; line-height: 22px; margin-top: 8px; }
