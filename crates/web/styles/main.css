@@ -114,7 +114,9 @@ textarea.input { height: auto; padding: 8px 12px; }
 .card.dev .info { flex: 1; min-width: 0; padding-left: 20px; }
 .card.dev .name { color: var(--title); font-size: 16px; line-height: 18px; letter-spacing: .1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card.dev .kv { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; margin-top: 12px; font-size: 12px; line-height: 30px; }
-.card.dev .kv span { color: var(--muted); } .card.dev .kv b { color: var(--title); font-weight: 300; }
+.card.dev .kv span { color: var(--muted); } .card.dev .kv b { color: var(--title); font-weight: 300; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.card.dev.plug { height: 287px; }
+.card.dev.plug .actions button:disabled { color: var(--off); cursor: default; text-shadow: none; }
 .card.dev .stats { display: grid; grid-template-columns: 1fr 1fr; margin-top: 27px; text-align: center; }
 .card.dev .stat .n { color: var(--title); font-size: 30px; line-height: 22px; font-weight: 300; }
 .card.dev .stat .l { color: var(--title); font-size: 14px; line-height: 22px; margin-top: 8px; }
@@ -196,6 +198,8 @@ textarea.input { height: auto; padding: 8px 12px; }
 .sec-title { display: flex; align-items: center; gap: 8px; color: var(--title); font-size: 16px; margin: 6px 0 20px; }
 
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--divider); margin-bottom: 16px; }
+.tabs.inline { border-bottom: 0; margin-bottom: 0; gap: 28px; }
+.tabs.inline button { padding: 6px 0; }
 .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--text); padding: 8px 16px; cursor: pointer; }
 .tabs button.active { color: var(--primary); border-bottom-color: var(--primary); }
 

@@ -309,9 +309,12 @@ fn SinkForm(open: RwSignal<bool>, editing: RwSignal<Option<Sink>>, sinks: LocalR
 
 // ═══════════ 插件 ═══════════
 
+/// Current tab of the plugin page, shared so other tabs (e.g. 「上传插件」) can switch it.
+static PLUGIN_TAB: std::sync::OnceLock<RwSignal<String>> = std::sync::OnceLock::new();
+
 #[component]
 pub fn Plugins() -> impl IntoView {
-    let tab = RwSignal::new("builtin".to_string());
+    let tab = *PLUGIN_TAB.get_or_init(|| RwSignal::new("builtin".to_string()));
     let protocols = LocalResource::new(|| Api::get::<Vec<ProtocolMeta>>("/protocols"));
     let plugins = LocalResource::new(|| Api::get::<Vec<Plugin>>("/plugins"));
     let center = LocalResource::new(|| Api::get::<Vec<CenterPlugin>>("/plugin-center"));
@@ -355,23 +358,27 @@ fn CenterList(center: LocalResource<Result<Vec<CenterPlugin>, crate::api::ApiErr
         center.get().and_then(|r| r.ok()).unwrap_or_default().into_iter()
             .filter(|p| (k.is_empty() || p.kind == k) && (q.is_empty() || p.label.contains(&q) || p.name.contains(&q))).collect::<Vec<_>>()
     });
+    let filters = [("", "全部"), ("protocol", "协议"), ("sink", "应用")];
     view! {
         <>
             <div class="toolbar">
-                <select class="select w220" on:change=move |e| kind.set(event_target_value(&e))>
-                    <option value="">"全部"</option><option value="protocol">"协议"</option><option value="sink">"应用"</option>
-                </select>
+                <div class="tabs inline">
+                    <For each=move || filters.to_vec() key=|f| f.0 let:f>
+                        <button class=move || (kind.get() == f.0).then_some("active").unwrap_or("") on:click=move |_| kind.set(f.0.to_string())>{f.1}</button>
+                    </For>
+                </div>
+                <button class="btn primary" on:click=move |_| { let t = *PLUGIN_TAB.get().expect("tab"); t.set("import".into()); }>"⤒ 上传插件"</button>
+            </div>
+            <div class="toolbar">
                 <TextInput value=q placeholder="搜索插件" />
+                <button class="btn primary" on:click=move |_| center.refetch()>"🔍 查询"</button>
             </div>
             {move || center.get().and_then(|r| r.err()).map(|e| view! { <div class="empty">{format!("插件中心不可用：{}", e.msg)}</div> })}
-            <table class="tbl">
-                <thead><tr><th>"名称"</th><th>"类型"</th><th>"版本"</th><th>"说明"</th><th>"操作"</th></tr></thead>
-                <tbody>
-                    <For each=move || list.get() key=|p| p.name.clone() let:p>
-                        <CenterRow p center plugins protocols />
-                    </For>
-                </tbody>
-            </table>
+            <div class="cards">
+                <For each=move || list.get() key=|p| p.name.clone() let:p>
+                    <CenterRow p center plugins protocols />
+                </For>
+            </div>
         </>
     }
 }
@@ -380,6 +387,7 @@ fn CenterList(center: LocalResource<Result<Vec<CenterPlugin>, crate::api::ApiErr
 fn CenterRow(p: CenterPlugin, center: LocalResource<Result<Vec<CenterPlugin>, crate::api::ApiErr>>, plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>, protocols: LocalResource<Result<Vec<ProtocolMeta>, crate::api::ApiErr>>) -> impl IntoView {
     let p = RwSignal::new(p);
     let busy = RwSignal::new(false);
+    let detail = RwSignal::new(false);
     let install = move |_| {
         busy.set(true);
         let name = p.with(|p| p.name.clone());
@@ -397,17 +405,35 @@ fn CenterRow(p: CenterPlugin, center: LocalResource<Result<Vec<CenterPlugin>, cr
         })
     };
     view! {
-        <tr>
-            <td><b>{move || p.with(|p| p.label.clone())}</b><div class="muted mono" style="font-size:12px">{move || p.with(|p| p.name.clone())}</div></td>
-            <td style="white-space:nowrap">{move || if p.with(|p| p.kind == "protocol") { "协议" } else { "应用" }}</td>
-            <td class="mono" style="white-space:nowrap">{move || p.with(|p| p.version.clone())}</td>
-            <td class="muted">{move || p.with(|p| p.description.clone())}</td>
-            <td class="ops">
-                <Show when=move || !p.with(|p| p.installed) fallback=|| view! { <span class="tag ok">"已安装"</span> }>
-                    <button class="btn primary sm" disabled=move || busy.get() on:click=install>"安装"</button>
-                </Show>
-            </td>
-        </tr>
+        <div class="card dev plug">
+            <div class="art-col">
+                <span class="st">{move || if p.with(|p| p.kind == "protocol") { "协议" } else { "应用" }}</span>
+                <img class="art" src="/art/device-online.png" alt="" />
+            </div>
+            <div class="info">
+                <div class="name">{move || p.with(|p| p.label.clone())}</div>
+                <div class="kv">
+                    <span>"版本："</span><b>{move || p.with(|p| p.version.clone())}</b>
+                    <span>"名称："</span><b class="mono">{move || p.with(|p| p.name.clone())}</b>
+                    <span>"说明："</span><b>{move || p.with(|p| p.description.clone())}</b>
+                </div>
+            </div>
+            <div class="actions">
+                <Show when=move || !p.with(|p| p.installed) fallback=|| view! { <button disabled=true>"已安装"</button> }>
+                    <button disabled=move || busy.get() on:click=install>"安装"</button>
+                </Show><i />
+                <button on:click=move |_| detail.update(|d| *d = !*d)>"详情"</button>
+            </div>
+        </div>
+        <Dialog open=detail title=move || p.with(|p| p.label.clone()) size="sm">
+            <div class="kv">
+                <span class="k">"名称"</span><span class="v mono">{move || p.with(|p| p.name.clone())}</span>
+                <span class="k">"类型"</span><span class="v">{move || if p.with(|p| p.kind == "protocol") { "协议（南向）" } else { "应用（北向）" }}</span>
+                <span class="k">"版本"</span><span class="v">{move || p.with(|p| p.version.clone())}</span>
+                <span class="k">"入口"</span><span class="v mono">{move || p.with(|p| p.entry.clone())}</span>
+            </div>
+            <p class="muted mt16">{move || p.with(|p| p.description.clone())}</p>
+        </Dialog>
     }
 }
 
