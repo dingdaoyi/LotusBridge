@@ -186,8 +186,14 @@ textarea.input { height: auto; padding: 8px 12px; }
 .dialog .doc a { color: var(--primary); word-break: break-all; }
 .dialog .doc pre { white-space: pre-wrap; color: var(--text); font: inherit; margin: 8px 0; }
 .dialog .doc img { width: 100%; border-radius: var(--radius-sm); margin-top: 8px; }
-.sec-title { display: flex; align-items: center; gap: 8px; color: var(--title); font-size: 14px; margin: 6px 0 10px; }
-.sec-title .n { width: 16px; height: 16px; border-radius: 50%; background: var(--primary); color: #0B0D15; font-size: 11px; line-height: 16px; text-align: center; }
+/* dialogs: label-left rows (84px label, 366px control), section titles 16px */
+.dialog .form-grid { grid-template-columns: 1fr; gap: 20px; max-width: 480px; }
+.dialog .field { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px; }
+.dialog .field label { width: 84px; flex: none; color: var(--muted); font-size: 14px; }
+.dialog .field .help { flex-basis: 100%; }
+.dialog .field .input, .dialog .field .select { min-width: 366px; }
+.dialog .span2 { grid-column: auto; }
+.sec-title { display: flex; align-items: center; gap: 8px; color: var(--title); font-size: 16px; margin: 6px 0 20px; }
 
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--divider); margin-bottom: 16px; }
 .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--text); padding: 8px 16px; cursor: pointer; }

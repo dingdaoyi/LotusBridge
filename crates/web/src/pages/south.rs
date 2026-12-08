@@ -115,7 +115,7 @@ fn DeviceCard(d: Device, devices: LocalResource<Result<Vec<Device>, crate::api::
                 <div class="name">{move || d.get().name}</div>
                 <div class="kv">
                     <span>"使用插件："</span><b>{move || d.get().protocol}</b>
-                    <span>"QH延时："</span><b>{move || d.with(|d| d.config.get("timeoutMs").map(fmt_json).unwrap_or_else(|| "—".into()))}</b>
+                    <span>"超时："</span><b>{move || d.with(|d| d.config.get("timeoutMs").map(fmt_json).unwrap_or_else(|| "—".into()))}</b>
                 </div>
                 <div class="stats">
                     <div class="stat"><div class="n">{move || d.get().point_count}</div><div class="l">"点位数"</div></div>
@@ -279,7 +279,7 @@ fn DeviceForm(open: RwSignal<bool>, editing: RwSignal<Option<Device>>, devices: 
         }.into_any())>
             <div class="cols">
                 <div>
-                    <div class="sec-title"><span class="n">1</span>"基本信息"</div>
+                    <div class="sec-title">"基础信息"</div>
                     <div class="form-grid">
                         <Field label="设备名称" required=true><TextInput value=name placeholder="请输入设备名称" /></Field>
                         <Field label="协议" required=true help="决定下方配置项和点位地址格式">
@@ -291,7 +291,7 @@ fn DeviceForm(open: RwSignal<bool>, editing: RwSignal<Option<Device>>, devices: 
                             </select>
                         </Field>
                     </div>
-                    <div class="sec-title mt16"><span class="n">2</span>"协议配置"</div>
+                    <div class="sec-title mt16">"协议配置"</div>
                     <Show when=move || meta.with(|m| m.is_some()) fallback=|| view! { <div class="muted">"先选择协议"</div> }>
                         <SchemaForm schema=move || meta.with(|m| m.as_ref().map(|m| m.device_schema.clone()).unwrap_or(json!({}))) value=config />
                     </Show>
@@ -571,23 +571,23 @@ fn PointsForm(open: RwSignal<bool>, editing: RwSignal<Option<Point>>, group_id: 
             }.into_any())>
             <table class="tbl">
                 <thead><tr>
-                    <th>"*点位名称"</th><th>"*节点编号"</th><th>"*类型"</th><th>"*属性"</th><th>"乘系数"</th><th>"单位"</th><th></th>
+                    <th>"*点位名称"</th><th>"*节点编号"</th><th>"*属性"</th><th>"*类型"</th><th>"乘系数"</th><th>"单位"</th><th>"操作"</th>
                 </tr></thead>
                 <tbody>
                     <For each=move || rows.get() key=|r| r.id let:r>
                         <tr>
                             <td><TextInput value=r.name placeholder="请输入" sm=true /></td>
                             <td><TextInput value=r.address placeholder="如 3!100" sm=true /></td>
+                            <td><select class="select input sm" prop:value=move || r.rw.get() on:change=move |e| r.rw.set(event_target_value(&e))>
+                                <option value="r">"读"</option><option value="w">"写"</option><option value="rw">"读写"</option>
+                            </select></td>
                             <td><select class="select input sm" prop:value=move || r.ty.get() on:change=move |e| r.ty.set(event_target_value(&e))>
                                 <option value="u16">"u16"</option><option value="i16">"i16"</option><option value="u32">"u32"</option><option value="i32">"i32"</option>
                                 <option value="f32">"f32"</option><option value="f64">"f64"</option><option value="bit">"bit"</option><option value="bool">"bool"</option><option value="string">"string"</option>
                             </select></td>
-                            <td><select class="select input sm" prop:value=move || r.rw.get() on:change=move |e| r.rw.set(event_target_value(&e))>
-                                <option value="r">"读"</option><option value="w">"写"</option><option value="rw">"读写"</option>
-                            </select></td>
                             <td><TextInput value=r.scale placeholder="1" sm=true /></td>
                             <td><TextInput value=r.unit placeholder="如 ℃" sm=true /></td>
-                            <td><button class="btn link danger" on:click=move |_| { let id = r.id; rows.update(|v| { if let Some(i) = v.iter().position(|x| x.id == id) { v.remove(i); } }); }>"删除"</button></td>
+                            <td class="ops"><button class="btn link danger" on:click=move |_| { let id = r.id; rows.update(|v| { if let Some(i) = v.iter().position(|x| x.id == id) { v.remove(i); } }); }>"删除"</button></td>
                         </tr>
                     </For>
                 </tbody>
