@@ -1,0 +1,11 @@
+[build]
+target = "index.html"
+dist = "../../web/dist"
+public_url = "/"
+# 开发：`trunk serve` 监听 8080，/api/* 透传到后端 :8000
+[[proxy]]
+backend = "http://127.0.0.1:8000/api"
+rewrite = "/api"
+
+[watch]
+ignore = ["../../web/dist"]

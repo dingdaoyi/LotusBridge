@@ -340,6 +340,41 @@ pub async fn create_plugin(
     Ok(R::ok(plugin_by_id(&app, id).await?))
 }
 
+/// 安装脚本：写入 `plugins/<filename>`，命令为 `python3 plugins/<filename>`（.sh 用 sh）。
+#[derive(Deserialize)]
+pub struct UploadPlugin {
+    pub name: String,
+    pub kind: String,
+    pub filename: String,
+    pub content: String,
+}
+
+pub async fn upload_plugin(State(app): State<AppState>, user: crate::auth::User, Body(req): Body<UploadPlugin>) -> ApiResult<Json> {
+    let fname = req.filename.trim();
+    let safe = !fname.is_empty() && fname.len() < 120 && !fname.contains(['/', '\\']) && !fname.starts_with('.');
+    let ext_ok = fname.ends_with(".py") || fname.ends_with(".sh");
+    if !safe || !ext_ok {
+        return Err(AppError::bad_request("文件名只能含 .py / .sh 且不能有路径"));
+    }
+    if req.content.trim().is_empty() {
+        return Err(AppError::bad_request("文件内容为空"));
+    }
+    let dir = std::path::Path::new("plugins");
+    std::fs::create_dir_all(dir).map_err(AppError::internal)?;
+    let path = dir.join(fname);
+    std::fs::write(&path, &req.content).map_err(|e| AppError::internal(format!("写入 {} 失败: {e}", path.display())))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if fname.ends_with(".sh") {
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+    let cmd = if fname.ends_with(".sh") { format!("sh {}", path.display()) } else { format!("python3 {}", path.display()) };
+    tracing::info!(by = %user.name, file = %path.display(), "plugin uploaded");
+    create_plugin(State(app), user, Body(CreatePlugin { name: req.name, kind: req.kind, command: cmd, enabled: true })).await
+}
+
 #[derive(Deserialize)]
 pub struct UpdatePlugin {
     pub command: Option<String>,

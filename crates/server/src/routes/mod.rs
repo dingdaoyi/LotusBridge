@@ -82,6 +82,7 @@ pub fn router(state: AppState) -> Router {
                 .delete(north::delete_plugin),
         )
         .route("/plugins/{id}/test", post(north::test_plugin))
+        .route("/plugins/upload", post(north::upload_plugin))
         // 告警
         .route(
             "/alarm-rules",

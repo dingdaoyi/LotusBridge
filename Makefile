@@ -1,7 +1,8 @@
 .PHONY: web build release run dev test check fmt clean docker
 
+# 前端 → web/dist（Leptos → WASM）。需要一次：cargo install trunk && rustup target add wasm32-unknown-unknown
 web:
-	cd web && npm install && npm run build
+	cd crates/web && trunk build --release
 
 build:
 	cargo build
@@ -12,9 +13,9 @@ release: web
 run:
 	cargo run
 
-# 后端只跑 API；前端用 `cd web && npm run dev`（vite 代理 /api → :8000）
+# 后端只跑 API；前端另开终端 `cd crates/web && trunk serve` → http://localhost:8080（/api 代理到 8000）
 dev:
-	cargo run --no-default-features
+	cargo run -p lotus-bridge --no-default-features
 
 test:
 	cargo test --workspace
@@ -22,6 +23,7 @@ test:
 check:
 	cargo fmt --all -- --check
 	cargo clippy --workspace --all-targets -- -D warnings
+	cargo clippy -p lotus-web --target wasm32-unknown-unknown -- -D warnings
 	cargo test --workspace
 
 fmt:
@@ -32,4 +34,4 @@ docker:
 
 clean:
 	cargo clean
-	rm -rf web/dist web/node_modules
+	rm -rf web/dist

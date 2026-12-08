@@ -1,0 +1,27 @@
+[package]
+name = "lotus-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "LotusBridge web UI — Leptos (Rust → WASM), no Node toolchain"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# trunk entry point
+[[bin]]
+name = "lotus-web"
+path = "src/main.rs"
+
+[dependencies]
+leptos = { version = "0.8", features = ["csr"] }
+leptos_router = "0.8"
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true, features = ["wasmbind"] }
+gloo-net = "0.6"
+gloo-timers = { version = "0.3", features = ["futures"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Window", "Storage", "WebSocket", "MessageEvent", "CloseEvent", "ErrorEvent", "File", "FileList", "FileReader", "Blob", "Event", "EventTarget", "HtmlInputElement", "HtmlElement", "Url"] }
+console_error_panic_hook = "0.1"
