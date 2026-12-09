@@ -59,6 +59,8 @@ pub struct PointCol {
     pub description: String,
     #[serde(default)]
     pub options: Vec<(String, String)>,
+    #[serde(default)]
+    pub default: String,
 }
 
 /// `Point.address` composed from several protocol fields (Modbus: 功能码 + 起始寄存器).

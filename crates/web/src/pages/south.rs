@@ -633,7 +633,8 @@ fn blank_row(cols: &[PointCol], proto: Option<&ProtocolMeta>) -> RowIn {
     let mut vals = json!({});
     if let Some(spec) = proto.and_then(|p| p.address.as_ref()) {
         for part in &spec.parts {
-            if let Some((v, _)) = part.options.first() {
+            let v = if part.default.is_empty() { part.options.first().map(|(v, _)| v.clone()).unwrap_or_default() } else { part.default.clone() };
+            if !v.is_empty() {
                 set_json_path(&mut vals, &part_key(part), json!(v));
             }
         }
@@ -704,7 +705,11 @@ fn ProtoCell(vals: RwSignal<Json>, c: PointCol, proto: Memo<Option<ProtocolMeta>
     });
     let hint = c.description.clone();
     let ph = Memo::new(move |_| {
-        schema.get().and_then(|s| s.get("description").and_then(Json::as_str).map(String::from)).filter(|d| !d.is_empty()).unwrap_or_else(|| if hint.is_empty() { "请输入".into() } else { hint.clone() })
+        let from_schema = schema.get().and_then(|s| {
+            s.get("description").and_then(Json::as_str).map(String::from).filter(|d| !d.is_empty())
+                .or_else(|| s.get("default").filter(|d| !d.is_null()).map(|d| format!("默认 {}", fmt_json(&d))))
+        });
+        from_schema.unwrap_or_else(|| if hint.is_empty() { "请输入".into() } else { hint.clone() })
     });
     let ki = key.clone();
     let ksel = key.clone();
@@ -1058,7 +1063,7 @@ fn PointsForm(open: RwSignal<bool>, editing: RwSignal<Option<Point>>, group_id: 
                 <thead><tr>
                     <th>"*点位名称"</th>
                     <For each=move || proto.with(|p| p.as_ref().and_then(|p| p.address.as_ref()).map(|s| s.parts.clone()).unwrap_or_default()) key=|c| format!("{}:{}", c.key, c.label) let:c><th>{format!("*{}", c.label)}</th></For>
-                    <For each=move || cols.with(|c| c.iter().filter(|c| c.key != "rw").cloned().collect::<Vec<_>>()) key=|c| format!("{}:{}", c.key, c.label) let:c><th>{format!("*{}", c.label)}</th></For>
+                    <For each=move || cols.with(|c| c.iter().filter(|c| c.key != "rw").cloned().collect::<Vec<_>>()) key=|c| format!("{}:{}", c.key, c.label) let:c><th>{c.label.clone()}</th></For>
                     <th>"*属性"</th><th>"操作"</th>
                 </tr></thead>
                 <tbody>

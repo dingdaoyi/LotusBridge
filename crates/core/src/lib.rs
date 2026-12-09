@@ -219,6 +219,9 @@ pub struct PointCol {
     /// `(value, label)` choices for `widget: select` columns that have no decode-schema enum.
     #[serde(default)]
     pub options: Vec<(String, String)>,
+    /// Initial value for columns that are not backed by the decode schema (address parts).
+    #[serde(default)]
+    pub default: String,
 }
 
 /// A point address written as several protocol fields instead of one opaque string, so the form

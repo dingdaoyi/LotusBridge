@@ -120,6 +120,8 @@ fn meta(name: &str, label: &str, device_schema: Json) -> ProtocolMeta {
                     key: "fc".into(),
                     label: "功能码".into(),
                     widget: "select".into(),
+                    // holding registers are what most instruments expose
+                    default: "3".into(),
                     options: vec![
                         ("1".into(), "01 线圈".into()),
                         ("2".into(), "02 离散输入".into()),
@@ -128,7 +130,7 @@ fn meta(name: &str, label: &str, device_schema: Json) -> ProtocolMeta {
                     ],
                     ..Default::default()
                 },
-                PointCol { key: "register".into(), label: "起始寄存器".into(), widget: "number".into(), description: "0".into(), ..Default::default() },
+                PointCol { key: "register".into(), label: "起始寄存器".into(), widget: "number".into(), default: "0".into(), ..Default::default() },
             ],
         }),
         point_columns: vec![
@@ -163,7 +165,7 @@ fn meta(name: &str, label: &str, device_schema: Json) -> ProtocolMeta {
                 ..Default::default()
             },
             PointCol { key: "decode.bit".into(), label: "位".into(), widget: "number".into(), form_only: true, description: "0-15".into(), ..Default::default() },
-            PointCol { key: "decode.len".into(), label: "字符串长度".into(), widget: "number".into(), form_only: true, description: "寄存器数".into(), ..Default::default() },
+            PointCol { key: "decode.len".into(), label: "字符串长度".into(), widget: "number".into(), form_only: true, ..Default::default() },
             PointCol { key: "decode.count".into(), label: "寄存器数量".into(), widget: "number".into(), form_only: true, description: "留空按数据类型".into(), ..Default::default() },
             PointCol { key: "unit".into(), label: "单位".into(), widget: "input".into(), ..Default::default() },
         ],
