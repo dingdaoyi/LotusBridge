@@ -84,6 +84,7 @@ pub fn router(state: AppState) -> Router {
                 .delete(north::delete_plugin),
         )
         .route("/plugins/{id}/test", post(north::test_plugin))
+        .route("/plugins/{name}/logs", get(north::plugin_logs).delete(north::clear_plugin_logs))
         .route("/plugins/upload", post(north::upload_plugin))
         .route("/plugin-center", get(north::list_center))
         .route("/plugin-center/install", post(north::install_from_center))

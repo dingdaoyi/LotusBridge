@@ -22,6 +22,7 @@
 """
 import json
 import sys
+from datetime import datetime
 
 
 class Plugin:
@@ -32,6 +33,10 @@ class Plugin:
     decode_schema = {"type": "object", "properties": {}}
     point_columns = [{"key": "address", "label": "标识", "widget": "input"}]
     doc = {}               # {"title","url","bodyMd","image"} 可选
+
+    def log(self, msg):
+        """写一行到 stderr：网关日志里带插件名，页面上该插件的「日志」弹窗也能看到。"""
+        print(f"{datetime.now():%H:%M:%S} {msg}", file=sys.stderr, flush=True)
 
     def open(self, device):
         """device = {"id","name","config"}；失败请 raise。"""

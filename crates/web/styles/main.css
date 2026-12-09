@@ -253,3 +253,6 @@ textarea.input { height: auto; padding: 8px 12px; }
 /* 列名不竖排；窗口窄时整表横向滚动 */
 .tbl th { white-space: nowrap; }
 .page { overflow-x: auto; }
+
+.plug-log { max-height: 60vh; overflow: auto; font-size: 12px; line-height: 1.8; white-space: pre-wrap; word-break: break-all; }
+.plug-log .t { color: var(--muted); margin-right: 10px; }

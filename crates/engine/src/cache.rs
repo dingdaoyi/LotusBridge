@@ -2,7 +2,9 @@
 //! so callers can decide freshness, and the API does a one-shot read when stale.
 //! Also keeps a short in-memory history per point for the UI's trend view; anything longer-term
 //! belongs downstream (north sinks / time-series store).
+use chrono::{DateTime, Utc};
 use lotus_core::Sample;
+use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
 use std::sync::RwLock;
 
@@ -109,5 +111,63 @@ mod tests {
         assert_eq!(c.history(1, 10).len(), 3, "history keeps every sample, errors included");
         assert_eq!(c.history(1, 1).len(), 1, "history honours limit, newest kept");
         assert!(c.history(2, 10).is_empty(), "unknown point has no history");
+    }
+}
+
+/// Last lines a plugin wrote to stderr, per plugin, for the UI's 「日志」 dialog.
+#[derive(Debug, Clone, Serialize)]
+pub struct PluginLogLine {
+    pub ts: DateTime<Utc>,
+    pub line: String,
+}
+
+pub const PLUGIN_LOG_CAP: usize = 500;
+
+#[derive(Default)]
+pub struct PluginLogs {
+    inner: RwLock<HashMap<String, VecDeque<PluginLogLine>>>,
+}
+
+impl PluginLogs {
+    pub fn push(&self, plugin: &str, line: &str) {
+        if plugin.is_empty() || plugin == "describe" {
+            return;
+        }
+        let mut m = self.inner.write().unwrap();
+        let q = m.entry(plugin.to_string()).or_default();
+        q.push_back(PluginLogLine { ts: Utc::now(), line: line.to_string() });
+        while q.len() > PLUGIN_LOG_CAP {
+            q.pop_front();
+        }
+    }
+
+    pub fn tail(&self, plugin: &str, limit: usize) -> Vec<PluginLogLine> {
+        let m = self.inner.read().unwrap();
+        let Some(q) = m.get(plugin) else { return vec![] };
+        q.iter().skip(q.len().saturating_sub(limit)).cloned().collect()
+    }
+
+    pub fn clear(&self, plugin: &str) {
+        self.inner.write().unwrap().remove(plugin);
+    }
+}
+
+#[cfg(test)]
+mod log_tests {
+    use super::*;
+
+    #[test]
+    fn plugin_log_ring_keeps_tail_and_ignores_describe() {
+        let l = PluginLogs::default();
+        l.push("describe", "noise");
+        for i in 0..(PLUGIN_LOG_CAP + 20) {
+            l.push("p", &format!("line {i}"));
+        }
+        let t = l.tail("p", usize::MAX);
+        assert_eq!(t.len(), PLUGIN_LOG_CAP);
+        assert_eq!(t[0].line, "line 20");
+        assert!(l.tail("describe", 10).is_empty());
+        l.clear("p");
+        assert!(l.tail("p", 10).is_empty());
     }
 }

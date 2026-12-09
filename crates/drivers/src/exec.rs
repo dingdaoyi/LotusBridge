@@ -64,6 +64,15 @@ pub fn split_command(cmd: &str) -> (String, Vec<String>) {
     )
 }
 
+/// Receives every stderr line a plugin writes, tagged with the plugin name (or the command for
+/// raw exec sinks). The engine installs one to keep a per-plugin log ring for the UI.
+type StderrHook = Box<dyn Fn(&str, &str) + Send + Sync>;
+static STDERR_HOOK: std::sync::OnceLock<StderrHook> = std::sync::OnceLock::new();
+
+pub fn set_stderr_hook(hook: StderrHook) {
+    let _ = STDERR_HOOK.set(hook);
+}
+
 struct Proc {
     child: Mutex<Child>,
     stdin: Mutex<ChildStdin>,
@@ -73,7 +82,7 @@ struct Proc {
 }
 
 impl Proc {
-    fn spawn(program: &str, args: &[String], cwd: Option<PathBuf>) -> Result<Arc<Self>> {
+    fn spawn(program: &str, args: &[String], cwd: Option<PathBuf>, tag: &str) -> Result<Arc<Self>> {
         let mut cmd = Command::new(program);
         cmd.args(args)
             .stdin(std::process::Stdio::piped())
@@ -101,10 +110,14 @@ impl Proc {
                 }
             }
         });
+        let tag = tag.to_string();
         tokio::spawn(async move {
             let mut lines = BufReader::new(stderr).lines();
             while let Ok(Some(l)) = lines.next_line().await {
-                tracing::warn!(target: "plugin", "{l}");
+                tracing::warn!(target: "plugin", plugin = %tag, "{l}");
+                if let Some(h) = STDERR_HOOK.get() {
+                    h(&tag, &l);
+                }
             }
         });
         Ok(Arc::new(Self {
@@ -168,6 +181,7 @@ pub struct ExecProtocol {
     meta: ProtocolMeta,
     program: String,
     args: Vec<String>,
+    name: String,
 }
 
 impl ExecProtocol {
@@ -177,7 +191,7 @@ impl ExecProtocol {
         if prog.is_empty() {
             return Err(Error::Config("命令为空".into()));
         }
-        let p = Proc::spawn(&prog, &args, None)?;
+        let p = Proc::spawn(&prog, &args, None, "describe")?;
         let r = p
             .call(&json!({"op":"describe"}), 1, Duration::from_secs(10))
             .await;
@@ -210,6 +224,7 @@ impl ExecProtocol {
             m.point_columns
         };
         Self {
+            name: name.to_string(),
             meta: ProtocolMeta {
                 name: name.into(),
                 label: if m.label.is_empty() {
@@ -347,7 +362,7 @@ impl Protocol for ExecProtocol {
             .get("cwd")
             .and_then(Json::as_str)
             .map(PathBuf::from);
-        let proc = Proc::spawn(&self.program, &self.args, cwd)?;
+        let proc = Proc::spawn(&self.program, &self.args, cwd, &self.name)?;
         let s = Arc::new(ExecSession { proc, timeout });
         let req = json!({"op":"open","device":{"id":dev.id,"name":dev.name,"config":dev.config}});
         if let Err(e) = s.proc.call(&req, 1, Duration::from_secs(10)).await {
@@ -368,9 +383,9 @@ pub struct ExecSink {
 impl ExecSink {
     /// `params` is the north app's own configuration (credentials, urls, …): it is handed to the
     /// plugin as the `open` payload, so a plugin that rejects it fails here instead of silently.
-    pub async fn new(command: &str, timeout_ms: u64, params: &Json) -> Result<Self> {
+    pub async fn new(command: &str, timeout_ms: u64, params: &Json, tag: &str) -> Result<Self> {
         let (prog, args) = split_command(command);
-        let proc = Proc::spawn(&prog, &args, None)?;
+        let proc = Proc::spawn(&prog, &args, None, tag)?;
         let timeout = Duration::from_millis(timeout_ms);
         let sink = Self { proc, timeout };
         let reply = sink.proc.call(&json!({ "op": "open", "device": params }), 1, timeout).await?;

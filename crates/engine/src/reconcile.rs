@@ -91,8 +91,9 @@ pub async fn load(db: &sqlx::SqlitePool) -> Result<Plan> {
     .fetch_all(db)
     .await
     .map_err(|e| Error::msg(e.to_string()))?;
-    let plugin_cmds: HashMap<i64, String> =
-        sqlx::query("SELECT id, command FROM plugin WHERE enabled = 1 AND kind = 'sink'")
+    // plugin id → (command, plugin name); the name tags the plugin's log ring
+    let plugin_cmds: HashMap<i64, (String, String)> =
+        sqlx::query("SELECT id, name, command FROM plugin WHERE enabled = 1 AND kind = 'sink'")
             .fetch_all(db)
             .await
             .map_err(|e| Error::msg(e.to_string()))?
@@ -100,7 +101,7 @@ pub async fn load(db: &sqlx::SqlitePool) -> Result<Plan> {
             .map(|r| {
                 (
                     r.try_get::<i64, _>("id").unwrap_or(0),
-                    r.try_get::<String, _>("command").unwrap_or_default(),
+                    (r.try_get::<String, _>("command").unwrap_or_default(), r.try_get::<String, _>("name").unwrap_or_default()),
                 )
             })
             .collect();
@@ -120,7 +121,7 @@ pub async fn load(db: &sqlx::SqlitePool) -> Result<Plan> {
             .collect();
         // `plugin` sinks resolve to an exec sink with the registered command
         let (kind, config) = if kind == "plugin" {
-            let Some(cmd) = config
+            let Some((cmd, plugin_name)) = config
                 .get("pluginId")
                 .and_then(Json::as_i64)
                 .and_then(|pid| plugin_cmds.get(&pid))
@@ -128,7 +129,7 @@ pub async fn load(db: &sqlx::SqlitePool) -> Result<Plan> {
                 tracing::warn!(sink = %name, "plugin sink has no enabled plugin");
                 continue;
             };
-            let mut c = json!({ "command": cmd, "params": lotus_core::sink_params(&config) });
+            let mut c = json!({ "command": cmd, "params": lotus_core::sink_params(&config), "pluginName": plugin_name });
             if let Some(t) = config.get("timeoutMs") {
                 c["timeoutMs"] = t.clone();
             }

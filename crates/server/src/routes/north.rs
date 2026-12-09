@@ -1,7 +1,7 @@
 //! 转发应用（sink）与安装插件（plugin）。
 use crate::error::{ok, ApiResult, AppError, R};
 use crate::state::AppState;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::Json as Body;
 use lotus_drivers::{exec::ExecProtocol, sinks};
 use serde::Deserialize;
@@ -286,6 +286,24 @@ async fn plugin_by_id(app: &AppState, id: i64) -> Result<Json, AppError> {
         .await?
         .ok_or_else(|| AppError::not_found("插件"))?;
     plugin_json(&r)
+}
+
+/// What the plugin wrote to stderr, newest last. `name` is the plugin's directory name, so a sink
+/// plugin's log is found under the name it was installed with.
+pub async fn plugin_logs(State(app): State<AppState>, Path(name): Path<String>, Query(q): Query<LogQuery>) -> ApiResult<Json> {
+    let limit = q.limit.unwrap_or(200).clamp(1, lotus_engine::cache::PLUGIN_LOG_CAP);
+    Ok(R::ok(json!({ "plugin": name, "lines": app.engine.logs.tail(&name, limit) })))
+}
+
+pub async fn clear_plugin_logs(State(app): State<AppState>, Path(name): Path<String>) -> ApiResult<Json> {
+    app.engine.logs.clear(&name);
+    Ok(ok())
+}
+
+#[derive(Deserialize)]
+pub struct LogQuery {
+    #[serde(default)]
+    pub limit: Option<usize>,
 }
 
 pub async fn list_plugins(State(app): State<AppState>) -> ApiResult<Vec<Json>> {

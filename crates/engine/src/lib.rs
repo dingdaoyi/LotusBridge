@@ -38,13 +38,14 @@ pub struct Engine {
     ver: watch::Sender<u64>,
     /// point_id → enabled rules; reloaded by the reconciler, read by the alarm task
     pub rules: Arc<RwLock<HashMap<i64, Vec<alarm::Rule>>>>,
+    pub logs: cache::PluginLogs,
 }
 
 impl Engine {
     pub fn new(db: sqlx::SqlitePool, registry: Registry) -> Arc<Self> {
         let (bus, _) = broadcast::channel(1024);
         let (ver, _) = watch::channel(0u64);
-        Arc::new(Self {
+        let me = Arc::new(Self {
             db,
             registry: RwLock::new(registry),
             bus,
@@ -52,7 +53,16 @@ impl Engine {
             status: RwLock::new(HashMap::new()),
             ver,
             rules: Arc::new(RwLock::new(HashMap::new())),
-        })
+            logs: cache::PluginLogs::default(),
+        });
+        // plugins' stderr → per-plugin log ring (one global hook; the engine outlives all procs)
+        let weak = Arc::downgrade(&me);
+        lotus_drivers::exec::set_stderr_hook(Box::new(move |plugin, line| {
+            if let Some(e) = weak.upgrade() {
+                e.logs.push(plugin, line);
+            }
+        }));
+        me
     }
 
     /// Start the reconcile loop, cache writer and alarm engine, and trigger the first load.

@@ -161,6 +161,7 @@ fn PluginCard(p: Plugin, plugins: LocalResource<Result<Vec<Plugin>, crate::api::
             }
         })
     };
+    let show_logs = RwSignal::new(false);
     let del = move |_| {
         let p = p.get();
         if confirm_msg("删除插件", &p.name, "？使用它的设备将无法连接。") {
@@ -184,9 +185,88 @@ fn PluginCard(p: Plugin, plugins: LocalResource<Result<Vec<Plugin>, crate::api::
             <div class="actions">
                 <button on:click=toggle>{move || if p.get().enabled { "停用" } else { "启用" }}</button><i />
                 <button on:click=test>"测试"</button><i />
+                <button on:click=move |_| show_logs.set(true)>"日志"</button><i />
                 <button class="danger" on:click=del>"删除"</button>
             </div>
         </div>
+        <PluginLogDialog name=p.with(|p| p.name.clone()) show=show_logs />
+    }
+}
+
+#[derive(serde::Deserialize, Clone)]
+struct PlugLogLine {
+    ts: String,
+    line: String,
+}
+
+/// The plugin's stderr, tailed live: what `self.log(...)` in the plugin script wrote.
+#[component]
+fn PluginLogDialog(#[prop(into)] name: String, show: RwSignal<bool>) -> impl IntoView {
+    let tick = RwSignal::new(0u32);
+    let n = name.clone();
+    let lines = LocalResource::new(move || {
+        let _ = tick.get();
+        let n = n.clone();
+        async move {
+            Api::get::<Json>(&format!("/plugins/{n}/logs?limit=300")).await.ok()
+                .and_then(|j| serde_json::from_value::<Vec<PlugLogLine>>(j["lines"].clone()).ok())
+                .unwrap_or_default()
+        }
+    });
+    let n = name.clone();
+    spawn_local(async move {
+        loop {
+            gloo_timers::future::TimeoutFuture::new(3000).await;
+            if !show.try_get().unwrap_or(false) {
+                continue;
+            }
+            tick.try_update(|t| *t += 1);
+        }
+    });
+    let name2 = name.clone();
+    let title = Memo::new(move |_| format!("插件日志 · {name}"));
+    // follow the newest line, unless the user scrolled up to read
+    let stick = RwSignal::new(true);
+    let box_ref: NodeRef<leptos::html::Div> = NodeRef::new();
+    Effect::new(move |_| {
+        lines.get();
+        if stick.get() {
+            if let Some(el) = box_ref.get() {
+                el.set_scroll_top(el.scroll_height());
+            }
+        }
+    });
+    view! {
+        <Dialog open=show title=title footer=Arc::new(move || {
+            let n = name2.clone();
+            let clear = move |_| {
+                let n = n.clone();
+                spawn_local(async move {
+                    if Api::delete::<Json>(&format!("/plugins/{n}/logs")).await.is_ok() {
+                        tick.try_update(|t| *t += 1);
+                    }
+                })
+            };
+            view! {
+                <button class="btn" on:click=clear>"清空"</button>
+                <button class="btn primary" on:click=move |_| show.set(false)>"关闭"</button>
+            }.into_any()
+        })>
+            <div class="plug-log mono" node_ref=box_ref on:scroll=move |_| {
+                if let Some(el) = box_ref.get() {
+                    stick.set(el.scroll_top() + el.client_height() >= el.scroll_height() - 24);
+                }
+            }>
+                {move || match lines.get().unwrap_or_default() {
+                    l if !l.is_empty() => view! {
+                        <For each=move || lines.get().unwrap_or_default() key=|l| format!("{}|{}", l.ts, l.line) let:l>
+                            <div><span class="t">{l.ts.get(11..19).unwrap_or("").to_string()}</span>{l.line}</div>
+                        </For>
+                    }.into_any(),
+                    _ => view! { <p class="muted">"还没有日志。插件里用 self.log(…) 或 print(…, file=sys.stderr) 写的内容会显示在这里，每 3 秒刷新。"</p> }.into_any(),
+                }}
+            </div>
+        </Dialog>
     }
 }
 

@@ -41,7 +41,8 @@ pub async fn build_sink(kind: &str, cfg: &Json) -> Result<Arc<dyn Sink>> {
                 .ok_or_else(|| Error::Config("exec sink 需要 command".into()))?;
             let t = cfg.get("timeoutMs").and_then(Json::as_u64).unwrap_or(5000);
             let params = cfg.get("params").cloned().unwrap_or_else(|| json!({}));
-            Ok(Arc::new(ExecSink::new(cmd, t, &params).await?))
+            let tag = cfg.get("pluginName").and_then(Json::as_str).unwrap_or(cmd);
+            Ok(Arc::new(ExecSink::new(cmd, t, &params, tag).await?))
         }
         other => Err(Error::msg(format!("未知的转发类型 {other:?}"))),
     }
