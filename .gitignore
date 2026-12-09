@@ -8,3 +8,9 @@
 .DS_Store
 *.rs.bk
 rust-project.json
+
+# installed plugins land in plugins/ from the plugin center; only the SDK and examples are tracked
+plugins/*.log
+plugins/__pycache__/
+plugins/logger-*.py
+plugins/cpu-temp.py
