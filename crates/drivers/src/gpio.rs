@@ -43,6 +43,7 @@ impl GpioProtocol {
                     body_md: Some("地址填 BCM 编号（不是物理针脚号）。输入引脚按「中断触发」推送变化值；可写引脚设为 `out` 后下发 true/false。".into()),
                     ..Default::default()
                 },
+                address: None,
             },
         }
     }

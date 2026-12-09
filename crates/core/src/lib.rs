@@ -216,6 +216,21 @@ pub struct PointCol {
     /// Input hint for the form.
     #[serde(default)]
     pub description: String,
+    /// `(value, label)` choices for `widget: select` columns that have no decode-schema enum.
+    #[serde(default)]
+    pub options: Vec<(String, String)>,
+}
+
+/// A point address written as several protocol fields instead of one opaque string, so the form
+/// shows what an instrument manual shows. Modbus: `功能码` + `起始寄存器`, joined `3!100`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddressSpec {
+    pub separator: String,
+    /// Column label of the composed address in the point table.
+    pub label: String,
+    /// One entry per address segment, in order.
+    pub parts: Vec<PointCol>,
 }
 
 /// "插件说明" panel content. All optional; empty doc hides the panel.
@@ -243,6 +258,9 @@ pub struct ProtocolMeta {
     pub decode_schema: Json,
     pub point_columns: Vec<PointCol>,
     pub doc: Doc,
+    /// Present when `Point.address` is composed from several fields (see `AddressSpec`).
+    #[serde(default)]
+    pub address: Option<AddressSpec>,
 }
 
 /// A southbound driver. One instance per protocol; `open` yields a per-device `Session`.

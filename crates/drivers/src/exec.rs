@@ -223,6 +223,7 @@ impl ExecProtocol {
                 decode_schema: m.decode_schema,
                 point_columns,
                 doc: m.doc,
+                address: None,
             },
             program,
             args,

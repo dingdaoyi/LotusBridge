@@ -40,17 +40,17 @@ fn quad(words: &[u16], little: bool) -> Result<[u16; 4]> {
 }
 
 /// How many 16-bit registers `decode.type` occupies.
+/// Registers one point occupies. `count`, when given, is a floor: devices that only answer
+/// block reads can be told to fetch more registers than the type needs (extras are ignored).
 pub fn word_count(ty: &str, d: &Json) -> usize {
-    match ty {
+    let need = match ty {
         "u32" | "i32" | "f32" => 2,
         "f64" => 4,
-        "string" => d
-            .get("len")
-            .and_then(Json::as_u64)
-            .unwrap_or(2)
-            .clamp(1, 120) as usize,
+        "string" => d.get("len").and_then(Json::as_u64).unwrap_or(2).clamp(1, 120) as usize,
         _ => 1,
-    }
+    };
+    let want = d.get("count").and_then(Json::as_u64).unwrap_or(0).clamp(1, 120) as usize;
+    need.max(want)
 }
 
 /// Decode raw Modbus registers into a `Value` using

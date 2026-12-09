@@ -242,3 +242,14 @@ textarea.input { height: auto; padding: 8px 12px; }
 .hist-tbl { max-height: 300px; overflow: auto; }
 .hist-tbl thead th { position: sticky; top: 0; background: var(--bg-card); z-index: 1; }
 .card.dev .st.plugin { border: 1px solid var(--primary); border-radius: 11px; padding: 0 8px; }
+/* 行内批量表单：下拉按内容撑开，不截断选项文字 */
+.tbl .select.input.sm { width: auto; min-width: 118px; padding-right: 26px; }
+
+/* 批量表单：列名不竖排，输入框保持可填的宽度 */
+.dialog .tbl th { white-space: nowrap; }
+.dialog .tbl input.sm { min-width: 84px; width: 100%; }
+.dialog .tbl td { min-width: 84px; }
+
+/* 列名不竖排；窗口窄时整表横向滚动 */
+.tbl th { white-space: nowrap; }
+.page { overflow-x: auto; }

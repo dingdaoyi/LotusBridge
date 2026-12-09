@@ -111,16 +111,60 @@ fn meta(name: &str, label: &str, device_schema: Json) -> ProtocolMeta {
                 "len":{"type":"integer","minimum":1,"maximum":120,"default":2,"title":"字符串长度(寄存器)"}
             }
         }),
+        // `Point.address` is still `功能码!寄存器` (e.g. `3!100`); the form shows the two fields
+        address: Some(AddressSpec {
+            separator: "!".into(),
+            label: "功能码 / 寄存器".into(),
+            parts: vec![
+                PointCol {
+                    key: "fc".into(),
+                    label: "功能码".into(),
+                    widget: "select".into(),
+                    options: vec![
+                        ("1".into(), "01 线圈".into()),
+                        ("2".into(), "02 离散输入".into()),
+                        ("3".into(), "03 保持寄存器".into()),
+                        ("4".into(), "04 输入寄存器".into()),
+                    ],
+                    ..Default::default()
+                },
+                PointCol { key: "register".into(), label: "起始寄存器".into(), widget: "number".into(), description: "0".into(), ..Default::default() },
+            ],
+        }),
         point_columns: vec![
-            PointCol { key: "address".into(), label: "地址".into(), widget: "input".into(), description: "功能码!寄存器，如 3!100".into(), ..Default::default() },
-            PointCol { key: "decode.type".into(), label: "数据类型".into(), widget: "select".into(), ..Default::default() },
+            PointCol {
+                key: "decode.type".into(),
+                label: "数据类型".into(),
+                widget: "select".into(),
+                options: vec![
+                    ("u16".into(), "uint16 无符号 16 位".into()),
+                    ("i16".into(), "int16 有符号 16 位".into()),
+                    ("u32".into(), "uint32 无符号 32 位".into()),
+                    ("i32".into(), "int32 有符号 32 位".into()),
+                    ("f32".into(), "float32 浮点 32 位".into()),
+                    ("f64".into(), "float64 浮点 64 位".into()),
+                    ("bit".into(), "bit 寄存器位".into()),
+                    ("bool".into(), "bool 开关量".into()),
+                    ("string".into(), "string 字符串".into()),
+                ],
+                ..Default::default()
+            },
             PointCol { key: "decode.scale".into(), label: "乘系数".into(), widget: "number".into(), description: "1".into(), ..Default::default() },
             PointCol { key: "decode.offset".into(), label: "偏移量".into(), widget: "number".into(), description: "0".into(), ..Default::default() },
             // 32/64-bit values and bit/string access need these; they would be unreachable from a
             // form built only from the table columns
-            PointCol { key: "decode.wordOrder".into(), label: "字序".into(), widget: "select".into(), form_only: true, ..Default::default() },
+            PointCol {
+                key: "decode.wordOrder".into(),
+                label: "字序".into(),
+                widget: "select".into(),
+                form_only: true,
+                description: "32/64 位类型有效".into(),
+                options: vec![("big".into(), "高字在前（ABCD）".into()), ("little".into(), "低字在前（CDAB）".into())],
+                ..Default::default()
+            },
             PointCol { key: "decode.bit".into(), label: "位".into(), widget: "number".into(), form_only: true, description: "0-15".into(), ..Default::default() },
             PointCol { key: "decode.len".into(), label: "字符串长度".into(), widget: "number".into(), form_only: true, description: "寄存器数".into(), ..Default::default() },
+            PointCol { key: "decode.count".into(), label: "寄存器数量".into(), widget: "number".into(), form_only: true, description: "留空按数据类型".into(), ..Default::default() },
             PointCol { key: "unit".into(), label: "单位".into(), widget: "input".into(), ..Default::default() },
         ],
         doc: Doc {

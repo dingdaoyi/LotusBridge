@@ -174,13 +174,13 @@ pub struct LiveSample {
 }
 
 #[component]
-fn PointRow(p: Point, cols: Memo<Vec<PointCol>>, live: RwSignal<HashMap<i64, LiveSample>>, points: LocalResource<Result<Page<Point>, crate::api::ApiErr>>, editing: RwSignal<Option<Point>>, show_batch: RwSignal<bool>, writing: RwSignal<Option<Point>>, history: RwSignal<Option<HistTarget>>) -> impl IntoView {
+fn PointRow(p: Point, cols: Memo<Vec<PointCol>>, spec: Memo<Option<AddressSpec>>, live: RwSignal<HashMap<i64, LiveSample>>, points: LocalResource<Result<Page<Point>, crate::api::ApiErr>>, editing: RwSignal<Option<Point>>, show_batch: RwSignal<bool>, writing: RwSignal<Option<Point>>, history: RwSignal<Option<HistTarget>>) -> impl IntoView {
     let p = RwSignal::new(p);
     view! {
         <tr>
             <td>{move || p.with(|p| p.name.clone())}</td>
             <For each=move || cols.get() key=|c| c.key.clone() let:c>
-                <PointCell p key=c.key />
+                <PointCell p key=c.key spec />
             </For>
             <td><button class="btn link val" title="查看最近数据" on:click=move |_| history.set(Some(HistTarget::Point(p.get())))><LiveCell point_id=move || p.with(|p| p.id) initial=p.with(|p| (p.value.clone(), p.error.clone())) live /><span class="go">"查看趋势 ›"</span></button></td>
             <td class="ops">
@@ -200,17 +200,34 @@ fn PointRow(p: Point, cols: Memo<Vec<PointCol>>, live: RwSignal<HashMap<i64, Liv
 }
 
 #[component]
-fn PointCell(p: RwSignal<Point>, #[prop(into)] key: String) -> impl IntoView {
-    let cls = if key.starts_with("decode.") || key == "address" { "mono" } else { "" };
-    view! { <td class=cls>{move || p.with(|p| point_cell(p, &key))}</td> }
+fn PointCell(p: RwSignal<Point>, #[prop(into)] key: String, spec: Memo<Option<AddressSpec>>) -> impl IntoView {
+    let is_addr = key == "address";
+    view! {
+        <td class=move || if is_addr && spec.with(|s| s.is_none()) { "mono" } else { "" }>
+            {move || {
+                let a = p.with(|p| p.address.clone());
+                match (spec.get(), key.as_str()) {
+                    (Some(s), "address") => address_text(&s, &a),
+                    _ => p.with(|p| point_cell(p, &key)),
+                }
+            }}
+        </td>
+    }
 }
 
 /// Columns a point shows for a protocol: the protocol's declared ones, or the minimal fallback.
 /// Columns for a protocol; `form` keeps the form-only extras (word order, bit…) the table hides.
 fn point_cols(proto: Option<&ProtocolMeta>, form: bool) -> Vec<PointCol> {
     match proto {
-        Some(p) if !p.point_columns.is_empty() => {
+        Some(p) => {
             let mut c = p.point_columns.clone();
+            if let Some(spec) = &p.address {
+                c.retain(|c| c.key != "address");
+                if !form {
+                    // the table shows the composed address under one column; the form shows the parts
+                    c.insert(0, PointCol { key: "address".into(), label: spec.label.clone(), widget: "input".into(), ..Default::default() });
+                }
+            }
             if !form {
                 c.retain(|c| !c.form_only);
             }
@@ -223,6 +240,15 @@ fn point_cols(proto: Option<&ProtocolMeta>, form: bool) -> Vec<PointCol> {
             PointCol { key: "rw".into(), label: "属性".into(), widget: "select".into(), ..Default::default() },
         ],
     }
+}
+
+/// Composed address the way the manual writes it: option labels for select parts, raw otherwise.
+fn address_text(spec: &AddressSpec, addr: &str) -> String {
+    let segs: Vec<&str> = addr.split(spec.separator.as_str()).collect();
+    spec.parts.iter().enumerate().map(|(i, part)| {
+        let raw = segs.get(i).copied().unwrap_or("");
+        part.options.iter().find(|(v, _)| v == raw).map(|(_, l)| l.clone()).unwrap_or_else(|| raw.to_string())
+    }).collect::<Vec<_>>().join(" · ")
 }
 
 fn point_cell(p: &Point, key: &str) -> String {
@@ -531,6 +557,7 @@ pub fn Points() -> impl IntoView {
     });
     let cols = Memo::new(move |_| point_cols(proto.get().as_ref(), false));
     let form_cols = Memo::new(move |_| point_cols(proto.get().as_ref(), true));
+    let spec = Memo::new(move |_| proto.get().and_then(|p| p.address));
     view! {
         <div class="page">
             <div class="crumbs">
@@ -552,7 +579,7 @@ pub fn Points() -> impl IntoView {
                 </tr></thead>
                 <tbody>
                     <For each=move || points.get().and_then(|r| r.ok()).map(|p| p.items).unwrap_or_default() key=|p| row_key(p.id, p) let:p>
-                        <PointRow p cols live points editing show_batch writing history />
+                        <PointRow p cols spec live points editing show_batch writing history />
                     </For>
                 </tbody>
             </table>
@@ -597,8 +624,20 @@ struct RowIn {
     vals: RwSignal<Json>,
 }
 
+/// Form keys of the address parts, e.g. `address.fc`, `address.register`.
+fn part_key(part: &PointCol) -> String {
+    format!("address.{}", part.key)
+}
+
 fn blank_row(cols: &[PointCol], proto: Option<&ProtocolMeta>) -> RowIn {
     let mut vals = json!({});
+    if let Some(spec) = proto.and_then(|p| p.address.as_ref()) {
+        for part in &spec.parts {
+            if let Some((v, _)) = part.options.first() {
+                set_json_path(&mut vals, &part_key(part), json!(v));
+            }
+        }
+    }
     for c in cols {
         if let Some(d) = col_schema(proto, &c.key).and_then(|s| s.get("default").cloned()) {
             set_json_path(&mut vals, &c.key, d);
@@ -607,10 +646,19 @@ fn blank_row(cols: &[PointCol], proto: Option<&ProtocolMeta>) -> RowIn {
     RowIn { id: next_id(), name: RwSignal::new(String::new()), rw: RwSignal::new("r".into()), vals: RwSignal::new(vals) }
 }
 
-fn row_from(p: &Point, cols: &[PointCol]) -> RowIn {
+fn row_from(p: &Point, cols: &[PointCol], proto: Option<&ProtocolMeta>) -> RowIn {
     let mut vals = json!({});
+    if let Some(spec) = proto.and_then(|p| p.address.as_ref()) {
+        for (i, part) in spec.parts.iter().enumerate() {
+            let seg = p.address.split(spec.separator.as_str()).nth(i).unwrap_or("").to_string();
+            set_json_path(&mut vals, &part_key(part), json!(seg));
+        }
+    }
     for c in cols {
-        set_json_path(&mut vals, &c.key, json!(point_cell(p, &c.key)));
+        // `rw` is edited by its own select bound to `r.rw`; storing its label here would be sent back as "读"
+        if c.key != "rw" {
+            set_json_path(&mut vals, &c.key, json!(point_cell(p, &c.key)));
+        }
     }
     RowIn { id: next_id(), name: RwSignal::new(p.name.clone()), rw: RwSignal::new(p.rw.clone()), vals: RwSignal::new(vals) }
 }
@@ -628,7 +676,7 @@ fn CellInput(vals: RwSignal<Json>, #[prop(into)] key: String, #[prop(into)] ph: 
 }
 
 #[component]
-fn CellSelect(vals: RwSignal<Json>, #[prop(into)] key: String, options: Arc<Vec<String>>) -> impl IntoView {
+fn CellSelect(vals: RwSignal<Json>, #[prop(into)] key: String, options: Arc<Vec<(String, String)>>) -> impl IntoView {
     let k = key.clone();
     let cur = Memo::new(move |_| vals.with(|v| json_path(v, &k).as_str().unwrap_or("").to_string()));
     view! {
@@ -636,7 +684,7 @@ fn CellSelect(vals: RwSignal<Json>, #[prop(into)] key: String, options: Arc<Vec<
             let val = json!(event_target_value(&e));
             vals.update(|v| set_json_path(v, &key, val));
         }>
-            <For each=move || (*options).clone() key=|o| o.clone() let:o><option value=o.clone()>{o.clone()}</option></For>
+            <For each=move || (*options).clone() key=|o| o.0.clone() let:o><option value=o.0.clone()>{o.1.clone()}</option></For>
         </select>
     }
 }
@@ -647,8 +695,12 @@ fn ProtoCell(vals: RwSignal<Json>, c: PointCol, proto: Memo<Option<ProtocolMeta>
     let key = c.key.clone();
     let ks = key.clone();
     let schema = Memo::new(move |_| col_schema(proto.get().as_ref(), &ks));
+    let declared = c.options.clone();
     let options = Memo::new(move |_| {
-        schema.get().and_then(|s| s.get("enum").and_then(Json::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())).unwrap_or_default()
+        if !declared.is_empty() {
+            return declared.clone();
+        }
+        schema.get().and_then(|s| s.get("enum").and_then(Json::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(|v| (v.to_string(), v.to_string()))).collect::<Vec<_>>())).unwrap_or_default()
     });
     let hint = c.description.clone();
     let ph = Memo::new(move |_| {
@@ -667,9 +719,14 @@ fn ProtoCell(vals: RwSignal<Json>, c: PointCol, proto: Memo<Option<ProtocolMeta>
 #[component]
 fn FormRow(r: RowIn, cols: Memo<Vec<PointCol>>, proto: Memo<Option<ProtocolMeta>>, rows: RwSignal<Vec<RowIn>>) -> impl IntoView {
     let fcols = Memo::new(move |_| cols.with(|c| c.iter().filter(|c| c.key != "rw").cloned().collect::<Vec<_>>()));
+    // address parts are edited as their own cells; `cols` no longer carries `address`
+    let parts = Memo::new(move |_| proto.with(|p| p.as_ref().and_then(|p| p.address.as_ref()).map(|s| s.parts.iter().map(|part| PointCol { key: part_key(part), ..part.clone() }).collect::<Vec<_>>()).unwrap_or_default()));
     view! {
         <tr>
             <td><TextInput value=r.name placeholder="请输入" sm=true /></td>
+            <For each=move || parts.get() key=|c| c.key.clone() let:c>
+                <td><ProtoCell vals=r.vals c proto /></td>
+            </For>
             <For each=move || fcols.get() key=|c| c.key.clone() let:c>
                 <td><ProtoCell vals=r.vals c proto /></td>
             </For>
@@ -914,7 +971,7 @@ fn PointsForm(open: RwSignal<bool>, editing: RwSignal<Option<Point>>, group_id: 
             rows.set(if existing.is_empty() {
                 (0..3).map(|_| blank_row(&cols, proto.as_ref())).collect()
             } else {
-                existing.iter().map(|p| row_from(p, &cols)).collect()
+                existing.iter().map(|p| row_from(p, &cols, proto.as_ref())).collect()
             });
         }
     });
@@ -930,10 +987,26 @@ fn PointsForm(open: RwSignal<bool>, editing: RwSignal<Option<Point>>, group_id: 
             r.iter().filter(|r| !r.name.try_get().unwrap_or_default().trim().is_empty()).map(|r| {
                 let mut b = json!({ "name": r.name.get(), "rw": r.rw.get() });
                 for c in &cols {
+                    if c.key == "rw" {
+                        continue;
+                    }
                     let raw = r.vals.with(|v| json_path(v, &c.key).as_str().unwrap_or("").to_string());
+                    // an untouched optional decode field (位 / 字符串长度 / 寄存器数量) is left out, not stored as ""
+                    if raw.trim().is_empty() && c.key.starts_with("decode.") {
+                        continue;
+                    }
                     set_json_path(&mut b, &c.key, coerce(proto.as_ref(), &c.key, &raw));
                 }
-                if b["address"].as_str().is_none_or(|s| s.trim().is_empty()) && bad.is_none() {
+                if let Some(spec) = proto.as_ref().and_then(|p| p.address.as_ref()) {
+                    let segs: Vec<String> = spec.parts.iter().map(|part| r.vals.with(|v| json_path(v, &part_key(part)).as_str().unwrap_or("").trim().to_string())).collect();
+                    if let Some(part) = spec.parts.iter().zip(&segs).find(|(_, s)| s.is_empty()).map(|(p, _)| p) {
+                        if bad.is_none() {
+                            bad = Some(format!("「{}」的{}不能为空", b["name"].as_str().unwrap_or(""), part.label));
+                        }
+                    }
+                    b["address"] = json!(segs.join(&spec.separator));
+                }
+                if b.get("address").is_none_or(Json::is_null) && bad.is_none() {
                     bad = Some(format!("「{}」的{}不能为空", b["name"].as_str().unwrap_or(""), cols.iter().find(|c| c.key == "address").map(|c| c.label.as_str()).unwrap_or("标识")));
                 }
                 if let Some(d) = b["decode"].as_object_mut() {
@@ -984,6 +1057,7 @@ fn PointsForm(open: RwSignal<bool>, editing: RwSignal<Option<Point>>, group_id: 
             <table class="tbl">
                 <thead><tr>
                     <th>"*点位名称"</th>
+                    <For each=move || proto.with(|p| p.as_ref().and_then(|p| p.address.as_ref()).map(|s| s.parts.clone()).unwrap_or_default()) key=|c| format!("{}:{}", c.key, c.label) let:c><th>{format!("*{}", c.label)}</th></For>
                     <For each=move || cols.with(|c| c.iter().filter(|c| c.key != "rw").cloned().collect::<Vec<_>>()) key=|c| format!("{}:{}", c.key, c.label) let:c><th>{format!("*{}", c.label)}</th></For>
                     <th>"*属性"</th><th>"操作"</th>
                 </tr></thead>

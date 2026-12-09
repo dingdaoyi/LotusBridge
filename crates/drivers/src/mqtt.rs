@@ -148,6 +148,7 @@ impl MqttProtocol {
                     ),
                     ..Default::default()
                 },
+                address: None,
             },
         }
     }

@@ -57,6 +57,17 @@ pub struct PointCol {
     pub form_only: bool,
     #[serde(default)]
     pub description: String,
+    #[serde(default)]
+    pub options: Vec<(String, String)>,
+}
+
+/// `Point.address` composed from several protocol fields (Modbus: 功能码 + 起始寄存器).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AddressSpec {
+    pub separator: String,
+    pub label: String,
+    pub parts: Vec<PointCol>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -79,6 +90,8 @@ pub struct ProtocolMeta {
     pub decode_schema: Json,
     pub point_columns: Vec<PointCol>,
     pub doc: Doc,
+    #[serde(default)]
+    pub address: Option<AddressSpec>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
