@@ -68,15 +68,21 @@ https://github.com/dingdaoyi/lotus_bridge_window
 
 ## 项目进度和规划
 
-[&check;] modbus-TCP 协议支持
+[&check;] Modbus TCP / RTU 采集
 
-[&check;] modbus-RTU 协议支持
+[&check;] MQTT 采集（订阅主题）与 MQTT / HTTP Webhook 转发
 
-[&check;] 消智云平台推送
+[&check;] 阈值告警规则与消息提醒
 
-[&cross;] 规则引擎
+[&check;] 插件体系：脚本插件 SDK（Python）、插件中心、采集插件 / 转发插件
 
-[&cross;] 其他协议和云上对接
+[&check;] Web 管理界面（Rust / Leptos）：设备接入 → 采集组 → 点位、点位数据趋势、数据转发、插件、系统管理
+
+[&check;] 消智云平台推送（后端保留，界面暂未开放）
+
+[&cross;] 消智云接入改为插件形式
+
+[&cross;] 长期历史存储（当前每个点位在内存保留最近 1000 条，重启清零）
 
 ## 贡献
 
