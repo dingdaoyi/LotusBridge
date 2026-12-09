@@ -115,10 +115,11 @@ pub fn status_tag(state: &str) -> (&'static str, &'static str, &'static str) {
     match state {
         "online" => ("正常", "ok", "on"),
         "connecting" => ("链接中", "info", "on"),
+        "disabled" => ("已断开", "off", "off"),
         "offline" => ("已断开", "off", "off"),
         "error" => ("协议错误", "err", "off"),
         "removed" => ("已删除", "off", "off"),
-        // 还没跑过一轮采集（没分组/刚建）也算链接中
+        // enabled but no poll result yet
         _ => ("链接中", "warn", "on"),
     }
 }

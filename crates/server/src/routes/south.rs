@@ -40,7 +40,7 @@ pub struct DeviceView {
 
 fn device_view(app: &AppState, row: &sqlx::sqlite::SqliteRow) -> Result<DeviceView, AppError> {
     let d = lotus_engine::store::device(row)?;
-    let (status, reason) = app.engine.status_of(d.id);
+    let (status, reason) = if d.enabled { app.engine.status_of(d.id) } else { ("disabled".into(), None) };
     Ok(DeviceView {
         d,
         status,

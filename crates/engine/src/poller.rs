@@ -59,7 +59,8 @@ pub async fn run_group(engine: Arc<Engine>, plan: GroupPlan) {
         engine.set_status(dev_id, "online", None);
         tracing::info!(group = plan.group.id, device = %plan.device.name, interval_ms = plan.group.interval_ms, points = plan.points.len(), "polling started");
 
-        let push_only = kind != Kind::Poll
+        let push_only = !plan.points.is_empty()
+            && kind != Kind::Poll
             && sess.supports_subscribe()
             && plan.points.iter().all(|p| !p.rw.write());
         let dead = if push_only {
@@ -85,10 +86,16 @@ async fn run_poll(
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let t = Duration::from_millis(plan.group.timeout_ms.max(100) as u64);
     let mut consecutive_failures = 0u32;
+    let mut ticks = 0u32;
     loop {
         tick.tick().await;
+        ticks += 1;
         let samples = if read_points.is_empty() {
-            vec![]
+            // link-only task: no data, just make sure the session is still alive now and then
+            if ticks % 12 == 0 && sess.ping().await.is_err() {
+                return true;
+            }
+            continue;
         } else {
             match timeout(t, sess.read(read_points)).await {
                 Ok(s) => s,

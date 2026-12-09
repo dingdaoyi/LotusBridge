@@ -66,7 +66,13 @@ pub fn Devices() -> impl IntoView {
 #[component]
 fn DeviceCard(d: Device, devices: LocalResource<Result<Vec<Device>, crate::api::ApiErr>>, status: RwSignal<LiveStatus>, editing: RwSignal<Option<Device>>, show_form: RwSignal<bool>) -> impl IntoView {
     let d = RwSignal::new(d);
-    let st = Memo::new(move |_| status.with(|m| m.get(&d.get().id).cloned()).unwrap_or_else(|| (d.get().status, d.get().reason)));
+    let st = Memo::new(move |_| {
+        let dev = d.get();
+        if !dev.enabled {
+            return ("disabled".into(), None);
+        }
+        status.with(|m| m.get(&dev.id).cloned()).unwrap_or((dev.status, dev.reason))
+    });
     let online = Memo::new(move |_| matches!(st.get().0.as_str(), "online" | "connecting"));
     let tag = Memo::new(move |_| status_tag(&st.get().0));
     let navigate = use_navigate();

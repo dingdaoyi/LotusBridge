@@ -65,15 +65,23 @@ pub async fn load(db: &sqlx::SqlitePool) -> Result<Plan> {
             continue;
         }
         let pts = pts_by_group.remove(&g.id).unwrap_or_default();
-        if pts.is_empty() {
-            continue; // nothing to poll
-        }
         let hash = hash_of(&(&g.interval_ms, &g.timeout_ms, &d.protocol, &d.config, &pts));
         out.push(GroupPlan {
             group: g,
             device: d.clone(),
             points: pts,
             hash,
+        });
+    }
+    // An enabled device without any enabled group still gets a link task (placeholder group) so its
+    // status reflects the connection rather than waiting for points to exist.
+    let planned: HashSet<i64> = out.iter().map(|p| p.device.id).collect();
+    for d in dev_by_id.into_values().filter(|d| d.enabled && !planned.contains(&d.id)) {
+        out.push(GroupPlan {
+            group: Group { id: -d.id, device_id: d.id, name: String::new(), interval_ms: 5000, timeout_ms: 3000, enabled: true },
+            device: d,
+            points: vec![],
+            hash: hash_of(&(&5000i64, &3000i64, "link")),
         });
     }
 
@@ -243,6 +251,7 @@ pub async fn run(engine: Arc<Engine>) {
     loop {
         match load(&engine.db).await {
             Ok(plan) => {
+                tracing::info!(groups = plan.groups.len(), sinks = plan.sinks.len(), rules = plan.rules.len(), "plan applied");
                 *engine.rules.write().unwrap() = plan.rules;
                 reconcile_groups(&engine, &mut groups, plan.groups);
                 reconcile_sinks(&engine, &mut sinks, plan.sinks).await;
