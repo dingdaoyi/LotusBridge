@@ -163,7 +163,7 @@ fn PluginCard(p: Plugin, plugins: LocalResource<Result<Vec<Plugin>, crate::api::
     view! {
         <div class="card dev plug">
             <div class="art-col">
-                <span class="st plugin">"插件"</span>
+                <span class="st plugin">{move || if p.get().kind == "protocol" { "插件" } else { "北向插件" }}</span>
                 <img class="art" src=move || if p.get().registered { "/art/device-online.png" } else { "/art/device-error.png" } alt="" />
             </div>
             <div class="info">
@@ -354,7 +354,7 @@ fn CenterList(center: LocalResource<Result<Vec<CenterPlugin>, crate::api::ApiErr
         center.get().and_then(|r| r.ok()).unwrap_or_default().into_iter()
             .filter(|p| (k.is_empty() || p.kind == k) && (q.is_empty() || p.label.contains(&q) || p.name.contains(&q))).collect::<Vec<_>>()
     });
-    let filters = [("", "全部"), ("protocol", "协议")];
+    let filters = [("", "全部"), ("protocol", "协议"), ("sink", "北向")];
     view! {
         <>
             <div class="toolbar">
@@ -424,7 +424,7 @@ fn CenterRow(p: CenterPlugin, center: LocalResource<Result<Vec<CenterPlugin>, cr
         <Dialog open=detail title=move || p.with(|p| p.label.clone()) size="sm">
             <div class="kv">
                 <span class="k">"名称"</span><span class="v mono">{move || p.with(|p| p.name.clone())}</span>
-                <span class="k">"类型"</span><span class="v">"协议（南向采集）"</span>
+                <span class="k">"类型"</span><span class="v">{move || if p.with(|p| p.kind == "protocol") { "采集协议（南向）" } else { "北向应用（脚本插件）" }}</span>
                 <span class="k">"版本"</span><span class="v">{move || p.with(|p| p.version.clone())}</span>
                 <span class="k">"入口"</span><span class="v mono">{move || p.with(|p| p.entry.clone())}</span>
             </div>
@@ -436,6 +436,7 @@ fn CenterRow(p: CenterPlugin, center: LocalResource<Result<Vec<CenterPlugin>, cr
 #[component]
 fn ImportForm(plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>, protocols: LocalResource<Result<Vec<ProtocolMeta>, crate::api::ApiErr>>) -> impl IntoView {
     let name = RwSignal::new(String::new());
+    let kind = RwSignal::new("protocol".to_string());
     let command = RwSignal::new(String::new());
     let file_name = RwSignal::new(String::new());
     let file_content = RwSignal::new(String::new());
@@ -443,7 +444,7 @@ fn ImportForm(plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>, p
     let install = move |_| {
         let n = name.get().trim().to_string();
         let cmd = command.get().trim().to_string();
-        let (k, fname, content) = ("protocol", file_name.get(), file_content.get());
+        let (k, fname, content) = (kind.get(), file_name.get(), file_content.get());
         if n.is_empty() {
             err.set(Some("请填写插件名（字母数字 - _）".into()));
             return;
@@ -476,7 +477,12 @@ fn ImportForm(plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>, p
     view! {
         <div class="card" style="max-width:760px;padding:20px">
             <div class="form-grid">
-                <Field label="插件名" required=true help="字母数字 - _，安装后作为协议名，到「向南链接 → 新增」里选用"><TextInput value=name placeholder="如 my-driver" /></Field>
+                <Field label="插件名" required=true help="字母数字 - _"><TextInput value=name placeholder="如 my-driver" /></Field>
+                <Field label="类型" required=true help="采集协议到「向南链接」选用；北向插件到「向北应用」选用">
+                    <select class="select" prop:value=move || kind.get() on:change=move |e| kind.set(event_target_value(&e))>
+                        <option value="protocol">"采集协议"</option><option value="sink">"北向应用"</option>
+                    </select>
+                </Field>
                 <div class="span2"><Field label="启动命令" help="留空则改为上传脚本"><TextInput value=command placeholder="python3 plugins/examples/cpu_temp.py" /></Field></div>
                 <div class="span2">
                     <div class="field"><label>"或上传脚本"</label>
@@ -525,7 +531,7 @@ fn InstalledList(plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>
                 <button class="btn primary" on:click=move |_| { plugins.refetch(); protocols.refetch(); }>"🔍 查询"</button>
                 <button class="btn primary" on:click=move |_| { let t = *PLUGIN_TAB.get().expect("tab"); t.set("import".into()); }>"⤒ 手动导入"</button>
             </div>
-            <div class="muted" style="margin:-6px 0 8px">"内置协议随网关发布、不可删除；插件可停用、测试、删除，都到「向南链接 → 新增」里选用"</div>
+            <div class="muted" style="margin:-6px 0 8px">"内置协议随网关发布、不可删除；采集插件到「向南链接 → 新增」选用，北向插件到「向北应用 → 新增」选用"</div>
             <div class="cards">
                 <For each=move || builtin.get() key=|p| p.name.clone() let:p><ProtocolCard p /></For>
                 <For each=move || installed.get() key=|p| p.id let:p><PluginCard p plugins protocols /></For>

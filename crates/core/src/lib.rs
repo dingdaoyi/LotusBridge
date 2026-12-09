@@ -197,6 +197,8 @@ pub enum Kind {
     /// Only `Session::subscribe` works; the driver pushes.
     Push,
     Both,
+    /// Northbound plugin: never registered as a protocol, only referenced by a `sink` row.
+    Sink,
 }
 
 /// One column of the point table on the UI. `key` is a dotted path into `Point`

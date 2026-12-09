@@ -287,11 +287,12 @@ pub async fn list_plugins(State(app): State<AppState>) -> ApiResult<Vec<Json>> {
     let mut out = vec![];
     for r in &rows {
         let mut j = plugin_json(r)?;
-        // live status: is the plugin registered right now?
-        j["registered"] = json!(app
-            .engine
-            .protocol(j["name"].as_str().unwrap_or(""))
-            .is_some());
+        // live status: a protocol is registered right now; a north plugin just has to be enabled
+        j["registered"] = json!(if j["kind"] == "sink" {
+            j["enabled"].as_bool().unwrap_or(false)
+        } else {
+            app.engine.protocol(j["name"].as_str().unwrap_or("")).is_some()
+        });
         out.push(j);
     }
     Ok(R::ok(out))
@@ -311,8 +312,8 @@ pub async fn create_plugin(
     user: crate::auth::User,
     Body(req): Body<CreatePlugin>,
 ) -> ApiResult<Json> {
-    if req.kind != "protocol" {
-        return Err(AppError::bad_request("暂不支持北向脚本插件（kind=sink）：插件目前只能作为采集协议"));
+    if !matches!(req.kind.as_str(), "protocol" | "sink") {
+        return Err(AppError::bad_request("kind 应为 protocol（采集协议）或 sink（北向应用）"));
     }
     if !req
         .name
@@ -326,6 +327,14 @@ pub async fn create_plugin(
     let manifest = ExecProtocol::describe(&req.command)
         .await
         .map_err(AppError::from)?;
+    let is_sink = manifest.kind == lotus_core::Kind::Sink;
+    if is_sink != (req.kind == "sink") {
+        return Err(AppError::bad_request(if is_sink {
+            "这是一个北向插件，请按「北向应用」类型安装"
+        } else {
+            "这是一个采集协议插件，请按「协议」类型安装"
+        }));
+    }
     let id: i64 = sqlx::query("INSERT INTO plugin (name, kind, command, manifest, enabled) VALUES (?, ?, ?, ?, ?) RETURNING id")
         .bind(req.name.trim())
         .bind(&req.kind)
