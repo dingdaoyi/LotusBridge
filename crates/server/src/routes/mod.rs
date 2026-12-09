@@ -57,6 +57,7 @@ pub fn router(state: AppState) -> Router {
             "/points/{id}/value",
             get(south::point_value).post(south::write_point),
         )
+        .route("/points/{id}/history", get(south::point_history))
         // 北向
         .route("/sink-kinds", get(north::sink_kinds))
         .route("/sinks", get(north::list_sinks).post(north::create_sink))

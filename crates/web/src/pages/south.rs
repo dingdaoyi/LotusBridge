@@ -5,6 +5,7 @@ use crate::{api::Api, ws, ws::Live};
 use leptos::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 use leptos_router::{components::*, hooks::*, path, NavigateOptions};
+use serde::Deserialize;
 use serde_json::{json, Value as Json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -171,7 +172,7 @@ pub struct LiveSample {
 }
 
 #[component]
-fn PointRow(p: Point, cols: Memo<Vec<PointCol>>, live: RwSignal<HashMap<i64, LiveSample>>, points: LocalResource<Result<Page<Point>, crate::api::ApiErr>>, editing: RwSignal<Option<Point>>, show_batch: RwSignal<bool>, writing: RwSignal<Option<Point>>) -> impl IntoView {
+fn PointRow(p: Point, cols: Memo<Vec<PointCol>>, live: RwSignal<HashMap<i64, LiveSample>>, points: LocalResource<Result<Page<Point>, crate::api::ApiErr>>, editing: RwSignal<Option<Point>>, show_batch: RwSignal<bool>, writing: RwSignal<Option<Point>>, history: RwSignal<Option<Point>>) -> impl IntoView {
     let p = RwSignal::new(p);
     view! {
         <tr>
@@ -179,7 +180,7 @@ fn PointRow(p: Point, cols: Memo<Vec<PointCol>>, live: RwSignal<HashMap<i64, Liv
             <For each=move || cols.get() key=|c| c.key.clone() let:c>
                 <PointCell p key=c.key />
             </For>
-            <td><LiveCell point_id=move || p.with(|p| p.id) initial=p.with(|p| (p.value.clone(), p.error.clone())) live /></td>
+            <td><button class="btn link val" title="查看最近数据" on:click=move |_| history.set(Some(p.get()))><LiveCell point_id=move || p.with(|p| p.id) initial=p.with(|p| (p.value.clone(), p.error.clone())) live /></button></td>
             <td class="ops">
                 <Show when=move || p.with(|p| p.rw != "r")>
                     <button class="btn link" on:click=move |_| writing.set(Some(p.get()))>"写入"</button>
@@ -514,6 +515,7 @@ pub fn Points() -> impl IntoView {
     let show_batch = RwSignal::new(false);
     let editing = RwSignal::new(None::<Point>);
     let writing = RwSignal::new(None::<Point>);
+    let history = RwSignal::new(None::<Point>);
     let protocols = LocalResource::new(|| Api::get::<Vec<ProtocolMeta>>("/protocols"));
     let proto = Memo::new(move |_| {
         let name = device.get().map(|d| d.protocol).unwrap_or_default();
@@ -540,13 +542,14 @@ pub fn Points() -> impl IntoView {
                 </tr></thead>
                 <tbody>
                     <For each=move || points.get().and_then(|r| r.ok()).map(|p| p.items).unwrap_or_default() key=|p| p.id let:p>
-                        <PointRow p cols live points editing show_batch writing />
+                        <PointRow p cols live points editing show_batch writing history />
                     </For>
                 </tbody>
             </table>
             <Pagination total=move || points.get().and_then(|r| r.ok()).map(|p| p.total).unwrap_or(0) page size=50 />
             <PointsForm open=show_batch editing group_id points cols proto />
             <WriteDialog point=writing points />
+            <HistoryDialog point=history />
         </div>
     }
 }
@@ -664,6 +667,80 @@ fn FormRow(r: RowIn, cols: Memo<Vec<PointCol>>, proto: Memo<Option<ProtocolMeta>
             </td>
             <td class="ops"><button class="btn link danger" on:click=move |_| { let id = r.id; rows.update(|v| { if let Some(i) = v.iter().position(|x| x.id == id) { v.remove(i); } }); }>"删除"</button></td>
         </tr>
+    }
+}
+
+#[derive(Clone, PartialEq, Deserialize)]
+struct HistSample {
+    ts: String,
+    #[serde(default)]
+    value: Option<Json>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+#[component]
+fn HistRow(s: HistSample) -> impl IntoView {
+    let (time, val) = (s.ts.get(11..19).unwrap_or(&s.ts).to_string(), match (&s.value, &s.error) {
+        (Some(v), _) => fmt_json(v),
+        (None, Some(e)) => format!("✕ {e}"),
+        _ => "—".into(),
+    });
+    view! { <tr><td class="mono">{time}</td><td class="mono">{val}</td></tr> }
+}
+
+/// Trend + recent samples of one point (in-memory ring, newest last).
+#[component]
+fn HistoryDialog(point: RwSignal<Option<Point>>) -> impl IntoView {
+    let open = RwSignal::new(false);
+    let data = RwSignal::new(Vec::<HistSample>::new());
+    Effect::new(move |_| {
+        let Some(p) = point.get() else { return };
+        open.set(true);
+        data.set(vec![]);
+        spawn_local(async move {
+            let v = Api::get::<Json>(&format!("/points/{}/history?limit=500", p.id)).await.ok().and_then(|j| serde_json::from_value::<Vec<HistSample>>(j["samples"].clone()).ok()).unwrap_or_default();
+            data.try_set(v);
+        });
+    });
+    let nums = Memo::new(move |_| data.with(|d| d.iter().filter_map(|s| s.value.as_ref().and_then(Json::as_f64)).collect::<Vec<_>>()));
+    let stats = Memo::new(move |_| {
+        let n = nums.get();
+        let (min, max) = n.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(*v), b.max(*v)));
+        let avg = if n.is_empty() { 0.0 } else { n.iter().sum::<f64>() / n.len() as f64 };
+        (n.len(), min, max, avg)
+    });
+    // 900×200 polyline; a single sample sits mid-height
+    let path = Memo::new(move |_| {
+        let n = nums.get();
+        let (len, min, max, _) = stats.get();
+        let span = (max - min).abs();
+        n.iter().enumerate().map(|(i, v)| {
+            let x = if len <= 1 { 450.0 } else { 900.0 * i as f64 / (len - 1) as f64 };
+            let y = if span < f64::EPSILON { 100.0 } else { 190.0 - 180.0 * (v - min) / span };
+            format!("{x:.1},{y:.1}")
+        }).collect::<Vec<_>>().join(" ")
+    });
+    let title = Signal::derive(move || point.with(|p| p.as_ref().map(|p| format!("{} · 最近数据", p.name)).unwrap_or_default()));
+    let unit = move || point.with(|p| p.as_ref().and_then(|p| p.unit.clone())).unwrap_or_default();
+    let rows = Memo::new(move |_| data.with(|d| d.iter().rev().take(50).cloned().collect::<Vec<_>>()));
+    view! {
+        <Dialog open title size="lg">
+            <div class="muted" style="margin-bottom:8px">
+                {move || { let (n, min, max, avg) = stats.get(); format!("共 {} 条 · 最小 {:.2} · 最大 {:.2} · 平均 {:.2} {}", n, min, max, avg, unit()) }}
+            </div>
+            <svg viewBox="0 0 900 200" width="100%" height="200" style="display:block">
+                <polyline points=move || path.get() fill="none" stroke="var(--primary)" stroke-width="2" />
+            </svg>
+            <table class="tbl" style="margin-top:12px">
+                <thead><tr><th>"时间"</th><th>"值"</th></tr></thead>
+                <tbody>
+                    <For each=move || rows.get() key=|s| s.ts.clone() let:s>
+                        <HistRow s />
+                    </For>
+                </tbody>
+            </table>
+        </Dialog>
     }
 }
 

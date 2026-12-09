@@ -326,7 +326,7 @@ static PLUGIN_TAB: std::sync::OnceLock<RwSignal<String>> = std::sync::OnceLock::
 
 #[component]
 pub fn Plugins() -> impl IntoView {
-    let tab = *PLUGIN_TAB.get_or_init(|| RwSignal::new("builtin".to_string()));
+    let tab = *PLUGIN_TAB.get_or_init(|| crate::ui::global(|| RwSignal::new("builtin".to_string())));
     let protocols = LocalResource::new(|| Api::get::<Vec<ProtocolMeta>>("/protocols"));
     let plugins = LocalResource::new(|| Api::get::<Vec<Plugin>>("/plugins"));
     let center = LocalResource::new(|| Api::get::<Vec<CenterPlugin>>("/plugin-center"));

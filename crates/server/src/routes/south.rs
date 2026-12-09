@@ -622,6 +622,28 @@ pub async fn get_point(State(app): State<AppState>, Path(id): Path<i64>) -> ApiR
     Ok(R::ok(point_view(&app, &row)?))
 }
 
+/// Recent samples of a point, oldest first. In-memory ring (lost on restart); long-term
+/// history is a north sink's job.
+#[derive(Deserialize)]
+pub struct HistoryQuery {
+    #[serde(default = "default_limit")]
+    pub limit: usize,
+}
+fn default_limit() -> usize {
+    500
+}
+
+pub async fn point_history(State(app): State<AppState>, Path(id): Path<i64>, Query(q): Query<HistoryQuery>) -> ApiResult<Json> {
+    let samples: Vec<Json> = app
+        .engine
+        .cache
+        .history(id, q.limit.clamp(1, lotus_engine::cache::HISTORY_CAP))
+        .into_iter()
+        .map(|s| json!({ "ts": s.ts, "value": s.value, "error": s.error }))
+        .collect();
+    Ok(R::ok(json!({ "pointId": id, "samples": samples })))
+}
+
 pub async fn update_point(
     State(app): State<AppState>,
     Path(id): Path<i64>,

@@ -23,16 +23,16 @@ static ALARMS: OnceLock<RwSignal<Vec<AlarmEvent>>> = OnceLock::new();
 static STARTED: AtomicBool = AtomicBool::new(false);
 
 pub fn last() -> RwSignal<Option<Live>> {
-    *LAST.get_or_init(|| RwSignal::new(None))
+    *LAST.get_or_init(|| crate::ui::global(|| RwSignal::new(None)))
 }
 
 pub fn live() -> RwSignal<bool> {
-    *LIVE.get_or_init(|| RwSignal::new(false))
+    *LIVE.get_or_init(|| crate::ui::global(|| RwSignal::new(false)))
 }
 
 /// Alarms that arrived over WS since the page loaded (badge + toasts).
 pub fn alarms() -> RwSignal<Vec<AlarmEvent>> {
-    *ALARMS.get_or_init(|| RwSignal::new(Vec::new()))
+    *ALARMS.get_or_init(|| crate::ui::global(|| RwSignal::new(Vec::new())))
 }
 
 /// Idempotent; the layout calls it once it has a token.

@@ -21,8 +21,15 @@ pub fn toast(level: &'static str, msg: &str) {
     });
 }
 
+/// Reactive globals must be owned by a long-lived Owner, not by whichever component touches
+/// them first: component-owned signals are disposed when that component unmounts.
+pub fn global<T: 'static>(make: impl FnOnce() -> T) -> T {
+    static ROOT: OnceLock<Owner> = OnceLock::new();
+    ROOT.get_or_init(Owner::new).with(make)
+}
+
 fn toasts() -> RwSignal<Vec<Toast>> {
-    *TOASTS.get_or_init(|| RwSignal::new(Vec::new()))
+    *TOASTS.get_or_init(|| global(|| RwSignal::new(Vec::new())))
 }
 
 #[component]

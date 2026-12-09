@@ -1,16 +1,28 @@
 //! Latest value per point, fed from the bus. v1's cache never expired — this one records `ts`
 //! so callers can decide freshness, and the API does a one-shot read when stale.
+//! Also keeps a short in-memory history per point for the UI's trend view; anything longer-term
+//! belongs downstream (north sinks / time-series store).
 use lotus_core::Sample;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::RwLock;
+
+/// Samples kept per point for the local trend view (1000 at 5 s ≈ 83 min).
+pub const HISTORY_CAP: usize = 1000;
 
 #[derive(Default)]
 pub struct Cache {
     inner: RwLock<HashMap<i64, Sample>>,
+    history: RwLock<HashMap<i64, VecDeque<Sample>>>,
 }
 
 impl Cache {
     pub fn put(&self, s: Sample) {
+        self.history.write().unwrap().entry(s.point_id).or_default().push_back(s.clone());
+        if let Some(h) = self.history.write().unwrap().get_mut(&s.point_id) {
+            while h.len() > HISTORY_CAP {
+                h.pop_front();
+            }
+        }
         if s.is_ok() {
             self.inner.write().unwrap().insert(s.point_id, s);
         } else {
@@ -25,6 +37,13 @@ impl Cache {
 
     pub fn get(&self, point_id: i64) -> Option<Sample> {
         self.inner.read().unwrap().get(&point_id).cloned()
+    }
+
+    /// Oldest-first recent samples of a point (at most `limit`).
+    pub fn history(&self, point_id: i64, limit: usize) -> Vec<Sample> {
+        let h = self.history.read().unwrap();
+        let Some(v) = h.get(&point_id) else { return vec![] };
+        v.iter().skip(v.len().saturating_sub(limit)).cloned().collect()
     }
 
     /// The cached sample if it can be served without touching the device.
@@ -87,5 +106,8 @@ mod tests {
             needs_read(c.get(1).as_ref(), Duration::from_secs(5), later),
             "ttl exceeded"
         );
+        assert_eq!(c.history(1, 10).len(), 3, "history keeps every sample, errors included");
+        assert_eq!(c.history(1, 1).len(), 1, "history honours limit, newest kept");
+        assert!(c.history(2, 10).is_empty(), "unknown point has no history");
     }
 }
