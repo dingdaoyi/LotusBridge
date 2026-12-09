@@ -303,7 +303,7 @@ fn SchemaField(key: String, prop: Json, value: RwSignal<Json>, #[prop(into)] req
         let options: Vec<String> = opts.iter().map(fmt_json).collect();
         let options = StoredValue::new(options);
         return view! {
-            <Field label=label.clone() required=true help=help.clone().unwrap_or_default()>
+            <Field label=label.clone() required=required help=help.clone().unwrap_or_default()>
                 <select class="select" prop:value=move || text.get()
                     on:change=move |e| commit.with_value(|c| c(event_target_value(&e)))>
                     <option value="">"请选择"</option>
@@ -319,7 +319,7 @@ fn SchemaField(key: String, prop: Json, value: RwSignal<Json>, #[prop(into)] req
         let key2 = StoredValue::new(key.clone());
         let checked = Memo::new(move |_| value.with(|v| v.get(&key).and_then(Json::as_bool).unwrap_or(false)));
         return view! {
-            <Field label=label.clone() required=true help=help.clone().unwrap_or_default()>
+            <Field label=label.clone() required=required help=help.clone().unwrap_or_default()>
                 <label class="radio-row"><input type="checkbox" prop:checked=checked
                     on:change=move |e| key2.with_value(|k| set_path(&value, k, json!(event_target_checked(&e)))) />{label.clone()}</label>
             </Field>
@@ -329,7 +329,7 @@ fn SchemaField(key: String, prop: Json, value: RwSignal<Json>, #[prop(into)] req
     let input_type = if prop.get("ui:widget").and_then(Json::as_str) == Some("password") { "password" } else { "text" };
     let is_num = ty == "number" || ty == "integer";
     view! {
-        <Field label=label.clone() required=true help=help.unwrap_or_default()>
+        <Field label=label.clone() required=required help=help.unwrap_or_default()>
             <input class="input" type=if is_num { "number" } else { input_type } placeholder="请输入"
                 prop:value=move || text.get() on:input=move |e| commit.with_value(|c| c(event_target_value(&e))) />
         </Field>
