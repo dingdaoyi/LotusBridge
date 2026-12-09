@@ -34,9 +34,9 @@ impl GpioProtocol {
                     }
                 }),
                 point_columns: vec![
-                    PointCol { key: "address".into(), label: "BCM 引脚".into(), widget: "number".into() },
-                    PointCol { key: "decode.dir".into(), label: "方向".into(), widget: "select".into() },
-                    PointCol { key: "decode.pull".into(), label: "上下拉".into(), widget: "select".into() },
+                    PointCol { key: "address".into(), label: "BCM 引脚".into(), widget: "number".into(), ..Default::default() },
+                    PointCol { key: "decode.dir".into(), label: "方向".into(), widget: "select".into(), ..Default::default() },
+                    PointCol { key: "decode.pull".into(), label: "上下拉".into(), widget: "select".into(), ..Default::default() },
                 ],
                 doc: Doc {
                     title: Some("GPIO 点位".into()),

@@ -53,6 +53,10 @@ pub struct PointCol {
     pub key: String,
     pub label: String,
     pub widget: String,
+    #[serde(default)]
+    pub form_only: bool,
+    #[serde(default)]
+    pub description: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

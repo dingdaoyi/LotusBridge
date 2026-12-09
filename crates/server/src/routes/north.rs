@@ -50,14 +50,20 @@ async fn validate_sink(app: &AppState, kind: &str, config: &Json) -> Result<(), 
                 .get("pluginId")
                 .and_then(Json::as_i64)
                 .ok_or_else(|| AppError::bad_request("插件转发需要 pluginId"))?;
-            let ok: Option<i64> =
-                sqlx::query_scalar("SELECT id FROM plugin WHERE id = ? AND kind = 'sink'")
-                    .bind(pid)
-                    .fetch_optional(&app.db)
-                    .await?;
-            if ok.is_none() {
+            let row: Option<(i64, String)> = sqlx::query_as(
+                "SELECT id, manifest FROM plugin WHERE id = ? AND kind = 'sink'",
+            )
+            .bind(pid)
+            .fetch_optional(&app.db)
+            .await?;
+            let Some((_, manifest)) = row else {
                 return Err(AppError::bad_request("插件不存在或不是转发类型"));
-            }
+            };
+            // everything besides pluginId/timeoutMs is the plugin's own parameters (account, url, …),
+            // validated against the schema the plugin declares in its manifest
+            let schema: Json = serde_json::from_str::<Json>(&manifest).ok().map(|m| m["deviceSchema"].clone()).unwrap_or(json!({}));
+            let params = lotus_core::sink_params(config);
+            lotus_core::validate(&schema, &params, "插件参数").map_err(AppError::from)?;
         }
         k if sinks::sink_kinds().iter().any(|s| s["kind"] == k) => {
             let schema = &sinks::sink_kinds()
@@ -90,6 +96,8 @@ async fn resolve_sink_config(
     if let Some(t) = config.get("timeoutMs") {
         c["timeoutMs"] = t.clone();
     }
+    // the app's own parameters go to the plugin as the `open` payload
+    c["params"] = lotus_core::sink_params(config);
     Ok(("exec".into(), c))
 }
 

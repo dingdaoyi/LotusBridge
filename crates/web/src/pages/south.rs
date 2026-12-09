@@ -206,17 +206,21 @@ fn PointCell(p: RwSignal<Point>, #[prop(into)] key: String) -> impl IntoView {
 }
 
 /// Columns a point shows for a protocol: the protocol's declared ones, or the minimal fallback.
-fn point_cols(proto: Option<&ProtocolMeta>) -> Vec<PointCol> {
+/// Columns for a protocol; `form` keeps the form-only extras (word order, bit…) the table hides.
+fn point_cols(proto: Option<&ProtocolMeta>, form: bool) -> Vec<PointCol> {
     match proto {
         Some(p) if !p.point_columns.is_empty() => {
             let mut c = p.point_columns.clone();
-            c.push(PointCol { key: "rw".into(), label: "属性".into(), widget: "select".into() });
+            if !form {
+                c.retain(|c| !c.form_only);
+            }
+            c.push(PointCol { key: "rw".into(), label: "属性".into(), widget: "select".into(), ..Default::default() });
             c
         }
         _ => vec![
-            PointCol { key: "address".into(), label: "标识".into(), widget: "input".into() },
-            PointCol { key: "unit".into(), label: "单位".into(), widget: "input".into() },
-            PointCol { key: "rw".into(), label: "属性".into(), widget: "select".into() },
+            PointCol { key: "address".into(), label: "标识".into(), widget: "input".into(), ..Default::default() },
+            PointCol { key: "unit".into(), label: "单位".into(), widget: "input".into(), ..Default::default() },
+            PointCol { key: "rw".into(), label: "属性".into(), widget: "select".into(), ..Default::default() },
         ],
     }
 }
@@ -525,7 +529,8 @@ pub fn Points() -> impl IntoView {
         let name = device.get().map(|d| d.protocol).unwrap_or_default();
         protocols.get().and_then(|r| r.ok()).and_then(|l| l.into_iter().find(|p| p.name == name))
     });
-    let cols = Memo::new(move |_| point_cols(proto.get().as_ref()));
+    let cols = Memo::new(move |_| point_cols(proto.get().as_ref(), false));
+    let form_cols = Memo::new(move |_| point_cols(proto.get().as_ref(), true));
     view! {
         <div class="page">
             <div class="crumbs">
@@ -542,7 +547,7 @@ pub fn Points() -> impl IntoView {
             <table class="tbl">
                 <thead><tr>
                     <th>"点位名称"</th>
-                    <For each=move || cols.get() key=|c| c.key.clone() let:c><th>{c.label.clone()}</th></For>
+                    <For each=move || cols.get() key=|c| format!("{}:{}", c.key, c.label) let:c><th>{c.label.clone()}</th></For>
                     <th>"当前值（点击看趋势）"</th><th>"操作"</th>
                 </tr></thead>
                 <tbody>
@@ -552,7 +557,7 @@ pub fn Points() -> impl IntoView {
                 </tbody>
             </table>
             <Pagination total=move || points.get().and_then(|r| r.ok()).map(|p| p.total).unwrap_or(0) page size=50 />
-            <PointsForm open=show_batch editing group_id points cols proto />
+            <PointsForm open=show_batch editing group_id points cols=form_cols proto />
             <WriteDialog point=writing points />
             <HistoryDialog target=history />
         </div>
@@ -645,7 +650,10 @@ fn ProtoCell(vals: RwSignal<Json>, c: PointCol, proto: Memo<Option<ProtocolMeta>
     let options = Memo::new(move |_| {
         schema.get().and_then(|s| s.get("enum").and_then(Json::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())).unwrap_or_default()
     });
-    let ph = Memo::new(move |_| schema.get().and_then(|s| s.get("description").and_then(Json::as_str).map(String::from)).unwrap_or_else(|| "请输入".into()));
+    let hint = c.description.clone();
+    let ph = Memo::new(move |_| {
+        schema.get().and_then(|s| s.get("description").and_then(Json::as_str).map(String::from)).filter(|d| !d.is_empty()).unwrap_or_else(|| if hint.is_empty() { "请输入".into() } else { hint.clone() })
+    });
     let ki = key.clone();
     let ksel = key.clone();
     view! {
@@ -976,7 +984,7 @@ fn PointsForm(open: RwSignal<bool>, editing: RwSignal<Option<Point>>, group_id: 
             <table class="tbl">
                 <thead><tr>
                     <th>"*点位名称"</th>
-                    <For each=move || cols.with(|c| c.iter().filter(|c| c.key != "rw").cloned().collect::<Vec<_>>()) key=|c| c.key.clone() let:c><th>{format!("*{}", c.label)}</th></For>
+                    <For each=move || cols.with(|c| c.iter().filter(|c| c.key != "rw").cloned().collect::<Vec<_>>()) key=|c| format!("{}:{}", c.key, c.label) let:c><th>{format!("*{}", c.label)}</th></For>
                     <th>"*属性"</th><th>"操作"</th>
                 </tr></thead>
                 <tbody>

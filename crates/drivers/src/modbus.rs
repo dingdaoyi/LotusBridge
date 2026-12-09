@@ -112,11 +112,16 @@ fn meta(name: &str, label: &str, device_schema: Json) -> ProtocolMeta {
             }
         }),
         point_columns: vec![
-            PointCol { key: "address".into(), label: "地址".into(), widget: "input".into() },
-            PointCol { key: "decode.type".into(), label: "类型".into(), widget: "select".into() },
-            PointCol { key: "decode.scale".into(), label: "乘系数".into(), widget: "number".into() },
-            PointCol { key: "decode.offset".into(), label: "偏移量".into(), widget: "number".into() },
-            PointCol { key: "unit".into(), label: "单位".into(), widget: "input".into() },
+            PointCol { key: "address".into(), label: "地址".into(), widget: "input".into(), description: "功能码!寄存器，如 3!100".into(), ..Default::default() },
+            PointCol { key: "decode.type".into(), label: "数据类型".into(), widget: "select".into(), ..Default::default() },
+            PointCol { key: "decode.scale".into(), label: "乘系数".into(), widget: "number".into(), description: "1".into(), ..Default::default() },
+            PointCol { key: "decode.offset".into(), label: "偏移量".into(), widget: "number".into(), description: "0".into(), ..Default::default() },
+            // 32/64-bit values and bit/string access need these; they would be unreachable from a
+            // form built only from the table columns
+            PointCol { key: "decode.wordOrder".into(), label: "字序".into(), widget: "select".into(), form_only: true, ..Default::default() },
+            PointCol { key: "decode.bit".into(), label: "位".into(), widget: "number".into(), form_only: true, description: "0-15".into(), ..Default::default() },
+            PointCol { key: "decode.len".into(), label: "字符串长度".into(), widget: "number".into(), form_only: true, description: "寄存器数".into(), ..Default::default() },
+            PointCol { key: "unit".into(), label: "单位".into(), widget: "input".into(), ..Default::default() },
         ],
         doc: Doc {
             title: Some("Modbus 地址格式".into()),

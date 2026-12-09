@@ -204,6 +204,7 @@ impl ExecProtocol {
                 key: "address".into(),
                 label: "标识".into(),
                 widget: "input".into(),
+                ..Default::default()
             }]
         } else {
             m.point_columns
@@ -364,13 +365,19 @@ pub struct ExecSink {
 }
 
 impl ExecSink {
-    pub async fn new(command: &str, timeout_ms: u64) -> Result<Self> {
+    /// `params` is the north app's own configuration (credentials, urls, …): it is handed to the
+    /// plugin as the `open` payload, so a plugin that rejects it fails here instead of silently.
+    pub async fn new(command: &str, timeout_ms: u64, params: &Json) -> Result<Self> {
         let (prog, args) = split_command(command);
         let proc = Proc::spawn(&prog, &args, None)?;
-        Ok(Self {
-            proc,
-            timeout: Duration::from_millis(timeout_ms),
-        })
+        let timeout = Duration::from_millis(timeout_ms);
+        let sink = Self { proc, timeout };
+        let reply = sink.proc.call(&json!({ "op": "open", "device": params }), 1, timeout).await?;
+        if let Some(e) = reply.first().and_then(|l| l.get("error")).and_then(Json::as_str) {
+            sink.close().await;
+            return Err(Error::msg(format!("插件拒绝配置: {e}")));
+        }
+        Ok(sink)
     }
 }
 

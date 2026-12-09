@@ -40,7 +40,8 @@ pub async fn build_sink(kind: &str, cfg: &Json) -> Result<Arc<dyn Sink>> {
                 .filter(|s| !s.is_empty())
                 .ok_or_else(|| Error::Config("exec sink 需要 command".into()))?;
             let t = cfg.get("timeoutMs").and_then(Json::as_u64).unwrap_or(5000);
-            Ok(Arc::new(ExecSink::new(cmd, t).await?))
+            let params = cfg.get("params").cloned().unwrap_or_else(|| json!({}));
+            Ok(Arc::new(ExecSink::new(cmd, t, &params).await?))
         }
         other => Err(Error::msg(format!("未知的转发类型 {other:?}"))),
     }
@@ -90,7 +91,8 @@ pub fn sink_kinds() -> Vec<Json> {
     v.push(json!({"kind":"exec","label":"脚本插件","schema":{
         "type":"object","required":["command"],
         "properties":{
-            "command":{"type":"string","title":"命令","description":"每行一个 JSON：收 {\"op\":\"send\",\"event\":…} 回 {\"ok\":true}"},
+            "command":{"type":"string","title":"命令","description":"每行一个 JSON：启动收 {\"op\":\"open\",\"device\":{params}}，之后收 {\"op\":\"send\",\"event\":…} 回 {\"ok\":true}"},
+            "params":{"type":"object","title":"启动参数","description":"键值对，原样作为 open 的 device 传给脚本"},
             "timeoutMs":{"type":"integer","minimum":500,"default":5000,"title":"超时(ms)"}
         }}}));
     v

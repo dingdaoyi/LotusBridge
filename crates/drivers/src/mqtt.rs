@@ -134,10 +134,10 @@ impl MqttProtocol {
                     }
                 }),
                 point_columns: vec![
-                    PointCol { key: "address".into(), label: "订阅主题".into(), widget: "input".into() },
-                    PointCol { key: "decode.path".into(), label: "JSON 路径".into(), widget: "input".into() },
-                    PointCol { key: "decode.type".into(), label: "类型".into(), widget: "select".into() },
-                    PointCol { key: "unit".into(), label: "单位".into(), widget: "input".into() },
+                    PointCol { key: "address".into(), label: "订阅主题".into(), widget: "input".into(), ..Default::default() },
+                    PointCol { key: "decode.path".into(), label: "JSON 路径".into(), widget: "input".into(), ..Default::default() },
+                    PointCol { key: "decode.type".into(), label: "类型".into(), widget: "select".into(), ..Default::default() },
+                    PointCol { key: "unit".into(), label: "单位".into(), widget: "input".into(), ..Default::default() },
                 ],
                 doc: Doc {
                     title: Some("MQTT 点位".into()),

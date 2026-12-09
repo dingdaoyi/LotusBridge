@@ -128,7 +128,7 @@ pub async fn load(db: &sqlx::SqlitePool) -> Result<Plan> {
                 tracing::warn!(sink = %name, "plugin sink has no enabled plugin");
                 continue;
             };
-            let mut c = json!({"command": cmd});
+            let mut c = json!({ "command": cmd, "params": lotus_core::sink_params(&config) });
             if let Some(t) = config.get("timeoutMs") {
                 c["timeoutMs"] = t.clone();
             }

@@ -2,7 +2,7 @@
 
 协议（每行一个 JSON 对象，stdin 进 stdout 出）：
   ← {"op":"describe"}                 → {"label","kind":"poll|push|both","version","deviceSchema","decodeSchema","pointColumns","doc"}
-  ← {"op":"open","device":{...}}      → {"ok":true} | {"error":"…"}
+  ← {"op":"open","device":{...}}      → {"ok":true} | {"error":"…"}   （转发插件：device = 应用里填的「插件参数」，校验失败返回 error）
   ← {"op":"read","points":[{id,address,decode}]}   → 每个点位一行 {"point":id,"value":v} 或 {"point":id,"error":"…"}
   ← {"op":"write","point":{…},"value":v}           → {"point":id,"value":v} | {"error":"…"}
   ← {"op":"subscribe","points":[…]}  (push)        → 有数据就推 {"point":id,"value":v}

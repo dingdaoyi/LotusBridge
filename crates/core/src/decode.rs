@@ -8,7 +8,8 @@ fn f(d: &Json, key: &str, default: f64) -> f64 {
 
 /// `raw * scale + offset` (`scale` default 1, `offset` default 0).
 pub fn apply_number(raw: f64, d: &Json) -> f64 {
-    raw * f(d, "scale", 1.0) + f(d, "offset", 0.0)
+    // scale is a decimal factor (0.1, 0.01…): round away binary-float noise such as 30.200000000000003
+    ((raw * f(d, "scale", 1.0) + f(d, "offset", 0.0)) * 1e6).round() / 1e6
 }
 
 /// Integers stay `Int` so the UI shows `12` not `12.0`.
@@ -279,5 +280,16 @@ mod tests {
         );
         assert!(coerce(json!({"a":1}), "number").is_err());
         assert!(json_path(&doc, "data.nope").is_none());
+    }
+}
+
+#[cfg(test)]
+mod scale_noise {
+    use super::*;
+
+    #[test]
+    fn decimal_scale_has_no_float_tail() {
+        assert_eq!(num_round(apply_number(302.0, &serde_json::json!({ "scale": 0.1 }))), Value::Float(30.2));
+        assert_eq!(num_round(apply_number(45.0, &serde_json::json!({}))), Value::Int(45));
     }
 }

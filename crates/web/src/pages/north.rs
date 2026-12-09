@@ -230,7 +230,9 @@ fn SinkForm(open: RwSignal<bool>, editing: RwSignal<Option<Sink>>, sinks: LocalR
     let schema = Memo::new(move |_| {
         let k = kind.get();
         if k == "plugin" {
-            return json!({});
+            // the plugin's own parameters (credentials, urls, …) are whatever it declares as deviceSchema
+            let pid = config.with(|c| c["pluginId"].as_i64());
+            return plugins.get().and_then(|r| r.ok()).and_then(|l| l.into_iter().find(|p| Some(p.id) == pid)).and_then(|p| p.manifest.get("deviceSchema").cloned()).unwrap_or(json!({}));
         }
         kinds.get().and_then(|r| r.ok()).and_then(|l| l.into_iter().find(|x| x.kind == k)).map(|x| x.schema).unwrap_or(json!({}))
     });
@@ -305,6 +307,9 @@ fn SinkForm(open: RwSignal<bool>, editing: RwSignal<Option<Sink>>, sinks: LocalR
                             </select>
                         </Field>
                     </div>
+                    <Show when=move || kind.get() == "plugin" && schema.with(|s| s.get("properties").and_then(Json::as_object).is_some_and(|p| !p.is_empty()))>
+                        <div class="muted" style="margin-top:10px">"插件参数（保存后作为启动参数传给插件）"</div>
+                    </Show>
                     <SchemaForm schema=move || schema.get() value=config />
                     <div class="mt8"><label class="radio-row"><input type="checkbox" prop:checked=move || enabled.get() on:change=move |e| enabled.set(event_target_checked(&e)) />"启用"</label></div>
                     {move || err.get().map(|e| view! { <div class="err mt8">{e}</div> })}

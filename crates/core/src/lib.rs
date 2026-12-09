@@ -203,12 +203,19 @@ pub enum Kind {
 
 /// One column of the point table on the UI. `key` is a dotted path into `Point`
 /// (`address`, `decode.type`); `widget` is `input` | `number` | `select`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PointCol {
+    /// Dotted path into `Point`, e.g. `address`, `unit`, `decode.scale`.
     pub key: String,
     pub label: String,
     pub widget: String,
+    /// Shown in the add/edit form only (kept out of the table): type-specific extras like word order.
+    #[serde(default)]
+    pub form_only: bool,
+    /// Input hint for the form.
+    #[serde(default)]
+    pub description: String,
 }
 
 /// "插件说明" panel content. All optional; empty doc hides the panel.
@@ -315,6 +322,22 @@ pub struct AlarmEvent {
 pub enum SinkEvent {
     Batch(Batch),
     Alarm(AlarmEvent),
+}
+
+/// The parameters a north app configured as `kind: plugin` passes to its plugin: everything in the
+/// sink config except the wiring keys (`pluginId`, `timeoutMs`). Validated against the plugin's
+/// `deviceSchema` and handed to the plugin as the `open` payload.
+pub fn sink_params(sink_config: &serde_json::Value) -> serde_json::Value {
+    let m = sink_config
+        .as_object()
+        .map(|o| {
+            o.iter()
+                .filter(|(k, _)| k.as_str() != "pluginId" && k.as_str() != "timeoutMs")
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect::<serde_json::Map<String, serde_json::Value>>()
+        })
+        .unwrap_or_default();
+    serde_json::Value::Object(m)
 }
 
 /// A northbound destination. One instance per `sink` row; rebuilt when its config changes.
