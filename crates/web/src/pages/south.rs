@@ -488,11 +488,17 @@ fn GroupForm(open: RwSignal<bool>, editing: RwSignal<Option<Group>>, device_id: 
 pub fn Points() -> impl IntoView {
     let params = use_params_map();
     let group_id = Memo::new(move |_| params.with(|p| p.get("id").and_then(|s| s.parse::<i64>().ok())).unwrap_or(0));
-    let group = LocalResource::new(move || { let id = group_id.get(); async move { Api::get::<Group>(&format!("/groups/{id}")).await } });
-    let device = {
-        let group = group.clone();
-        LocalResource::new(move || { let d = group.get().and_then(|r| r.ok()).map(|g| g.device_id).unwrap_or(0); async move { Api::get::<Device>(&format!("/devices/{d}")).await } })
-    };
+    // one resource for group + device: avoids reading one LocalResource inside another's fetcher
+    let ctx = LocalResource::new(move || {
+        let id = group_id.get();
+        async move {
+            let group = Api::get::<Group>(&format!("/groups/{id}")).await.ok()?;
+            let device = Api::get::<Device>(&format!("/devices/{}", group.device_id)).await.ok()?;
+            Some((group, device))
+        }
+    });
+    let group = Memo::new(move |_| ctx.get().flatten().map(|(g, _)| g));
+    let device = Memo::new(move |_| ctx.get().flatten().map(|(_, d)| d));
     let page = RwSignal::new(1i64);
     let points = LocalResource::new(move || { let (g, p) = (group_id.get(), page.get()); async move { Api::get::<Page<Point>>(&format!("/points?groupId={g}&page={p}&size=50")).await } });
     let live = RwSignal::new(HashMap::<i64, LiveSample>::new());
@@ -510,7 +516,7 @@ pub fn Points() -> impl IntoView {
     let writing = RwSignal::new(None::<Point>);
     let protocols = LocalResource::new(|| Api::get::<Vec<ProtocolMeta>>("/protocols"));
     let proto = Memo::new(move |_| {
-        let name = device.get().and_then(|r| r.ok()).map(|d| d.protocol).unwrap_or_default();
+        let name = device.get().map(|d| d.protocol).unwrap_or_default();
         protocols.get().and_then(|r| r.ok()).and_then(|l| l.into_iter().find(|p| p.name == name))
     });
     let cols = Memo::new(move |_| point_cols(proto.get().as_ref()));
@@ -518,8 +524,8 @@ pub fn Points() -> impl IntoView {
         <div class="page">
             <div class="crumbs">
                 <a href="/devices">"向南链接"</a><span>"›"</span>
-                <a href=move || format!("/devices/{}/groups", device.get().and_then(|r| r.ok()).map(|d| d.id).unwrap_or(0))>{move || device.get().and_then(|r| r.ok()).map(|d| d.name).unwrap_or_default()}</a><span>"›"</span>
-                <span class="cur">{move || group.get().and_then(|r| r.ok()).map(|g| g.name).unwrap_or_default()}</span><span>"›"</span>
+                <a href=move || format!("/devices/{}/groups", device.get().map(|d| d.id).unwrap_or(0))>{move || device.get().map(|d| d.name).unwrap_or_default()}</a><span>"›"</span>
+                <span class="cur">{move || group.get().map(|g| g.name).unwrap_or_default()}</span><span>"›"</span>
                 <span class="cur">"点位列表"</span>
             </div>
             <div class="toolbar">
@@ -598,7 +604,9 @@ fn row_from(p: &Point, cols: &[PointCol]) -> RowIn {
 
 #[component]
 fn CellInput(vals: RwSignal<Json>, #[prop(into)] key: String, #[prop(into)] ph: String) -> impl IntoView {
-    let s = RwSignal::new(vals.with(|v| json_path(v, &key).as_str().unwrap_or("").to_string()));
+    // untracked: a tracked read here would subscribe the dialog's render effect to `vals`,
+    // and the effect below writing `vals` would then re-render the dialog on every keystroke
+    let s = RwSignal::new(json_path(&vals.get_untracked(), &key).as_str().unwrap_or("").to_string());
     Effect::new(move |_| {
         let val = json!(s.get());
         vals.update(|v| set_json_path(v, &key, val));

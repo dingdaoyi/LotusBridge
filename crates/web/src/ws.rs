@@ -47,7 +47,8 @@ pub fn connect() {
                 continue;
             };
             let host = window().location().host().unwrap_or_default();
-            let url = format!("{scheme}//{host}/api/ws?token={tok}", scheme = if window().location().protocol().unwrap_or_default() == "https:" { "wss" } else { "ws" });
+            let scheme = if window().location().protocol().unwrap_or_default() == "https:" { "wss:" } else { "ws:" };
+            let url = format!("{scheme}//{host}/api/ws?token={tok}");
             match WebSocket::new(&url) {
                 Ok(ws) => {
                     wire(&ws);
