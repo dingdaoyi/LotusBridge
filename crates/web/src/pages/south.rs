@@ -1,4 +1,4 @@
-//! 向南链接：设备卡片 → 采集组 → 点位。
+//! 设备接入：设备卡片 → 采集组 → 点位。
 use crate::model::*;
 use crate::ui::*;
 use crate::{api::Api, ws, ws::Live};
@@ -355,7 +355,7 @@ fn DeviceForm(open: RwSignal<bool>, editing: RwSignal<Option<Device>>, devices: 
                         <Field label="设备名称" required=true><TextInput value=name placeholder="请输入设备名称" /></Field>
                         <Field label="协议" required=true help="决定下方配置项和点位地址格式">
                             <select class="select" prop:value=move || protocol.get() on:change=move |e| protocol.set(event_target_value(&e))>
-                                <option value="">"安装南向协议"</option>
+                                <option value="">"安装采集协议"</option>
                                 <For each=move || protocols.get().and_then(|r| r.ok()).unwrap_or_default() key=|p| p.name.clone() let:p>
                                     <option value=p.name.clone()>{p.label}{move || (!p.builtin).then(|| " (插件)".to_string()).unwrap_or_default()}</option>
                                 </For>
@@ -392,7 +392,7 @@ pub fn Groups() -> impl IntoView {
     view! {
         <div class="page">
             <div class="crumbs">
-                <a href="/devices" class="cur">"向南链接"</a><span>"›"</span>
+                <a href="/devices" class="cur">"设备接入"</a><span>"›"</span>
                 <span>{move || device.get().and_then(|r| r.ok()).map(|d| d.name).unwrap_or_default()}</span><span>"›"</span>
                 <span class="cur">"采集组管理"</span>
             </div>
@@ -529,7 +529,7 @@ pub fn Points() -> impl IntoView {
     view! {
         <div class="page">
             <div class="crumbs">
-                <a href="/devices">"向南链接"</a><span>"›"</span>
+                <a href="/devices">"设备接入"</a><span>"›"</span>
                 <a href=move || format!("/devices/{}/groups", device.get().map(|d| d.id).unwrap_or(0))>{move || device.get().map(|d| d.name).unwrap_or_default()}</a><span>"›"</span>
                 <span class="cur">{move || group.get().map(|g| g.name).unwrap_or_default()}</span><span>"›"</span>
                 <span class="cur">"点位列表"</span>

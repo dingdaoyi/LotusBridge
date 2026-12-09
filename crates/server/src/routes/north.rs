@@ -1,4 +1,4 @@
-//! 北向应用（sink）与安装插件（plugin）。
+//! 转发应用（sink）与安装插件（plugin）。
 use crate::error::{ok, ApiResult, AppError, R};
 use crate::state::AppState;
 use axum::extract::{Path, State};
@@ -38,7 +38,7 @@ async fn sink_by_id(app: &AppState, id: i64) -> Result<Json, AppError> {
         .bind(id)
         .fetch_optional(&app.db)
         .await?
-        .ok_or_else(|| AppError::not_found("北向应用"))?;
+        .ok_or_else(|| AppError::not_found("转发应用"))?;
     sink_json(&r)
 }
 
@@ -49,14 +49,14 @@ async fn validate_sink(app: &AppState, kind: &str, config: &Json) -> Result<(), 
             let pid = config
                 .get("pluginId")
                 .and_then(Json::as_i64)
-                .ok_or_else(|| AppError::bad_request("插件北向需要 pluginId"))?;
+                .ok_or_else(|| AppError::bad_request("插件转发需要 pluginId"))?;
             let ok: Option<i64> =
                 sqlx::query_scalar("SELECT id FROM plugin WHERE id = ? AND kind = 'sink'")
                     .bind(pid)
                     .fetch_optional(&app.db)
                     .await?;
             if ok.is_none() {
-                return Err(AppError::bad_request("插件不存在或不是北向类型"));
+                return Err(AppError::bad_request("插件不存在或不是转发类型"));
             }
         }
         k if sinks::sink_kinds().iter().any(|s| s["kind"] == k) => {
@@ -64,9 +64,9 @@ async fn validate_sink(app: &AppState, kind: &str, config: &Json) -> Result<(), 
                 .into_iter()
                 .find(|s| s["kind"] == k)
                 .unwrap()["schema"];
-            lotus_core::validate(schema, config, "北向配置").map_err(AppError::from)?;
+            lotus_core::validate(schema, config, "转发配置").map_err(AppError::from)?;
         }
-        other => return Err(AppError::bad_request(format!("未知的北向类型 {other:?}"))),
+        other => return Err(AppError::bad_request(format!("未知的转发类型 {other:?}"))),
     }
     Ok(())
 }
@@ -168,7 +168,7 @@ pub async fn update_sink(
         .execute(&app.db)
         .await?;
     if r.rows_affected() == 0 {
-        return Err(AppError::not_found("北向应用"));
+        return Err(AppError::not_found("转发应用"));
     }
     if !req.group_ids.is_empty() {
         set_sink_groups_inner(&app, id, &req.group_ids).await?;
@@ -186,7 +186,7 @@ pub async fn delete_sink(
         .execute(&app.db)
         .await?;
     if r.rows_affected() == 0 {
-        return Err(AppError::not_found("北向应用"));
+        return Err(AppError::not_found("转发应用"));
     }
     app.engine.bump();
     Ok(ok())
@@ -234,7 +234,7 @@ pub async fn set_sink_groups(
         .await?
         .is_none()
     {
-        return Err(AppError::not_found("北向应用"));
+        return Err(AppError::not_found("转发应用"));
     }
     set_sink_groups_inner(&app, id, &body.group_ids).await?;
     app.engine.bump();
@@ -313,7 +313,7 @@ pub async fn create_plugin(
     Body(req): Body<CreatePlugin>,
 ) -> ApiResult<Json> {
     if !matches!(req.kind.as_str(), "protocol" | "sink") {
-        return Err(AppError::bad_request("kind 应为 protocol（采集协议）或 sink（北向应用）"));
+        return Err(AppError::bad_request("kind 应为 protocol（采集协议）或 sink（转发插件）"));
     }
     if !req
         .name
@@ -330,7 +330,7 @@ pub async fn create_plugin(
     let is_sink = manifest.kind == lotus_core::Kind::Sink;
     if is_sink != (req.kind == "sink") {
         return Err(AppError::bad_request(if is_sink {
-            "这是一个北向插件，请按「北向应用」类型安装"
+            "这是一个转发插件，请按「转发插件」类型安装"
         } else {
             "这是一个采集协议插件，请按「协议」类型安装"
         }));

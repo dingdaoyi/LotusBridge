@@ -3,7 +3,7 @@ use crate::{api, pages, ws};
 use leptos::prelude::*;
 use leptos_router::{components::*, hooks::*, path, NavigateOptions};
 
-const NAV: &[(&str, &str, &str)] = &[("/devices", "⌁", "向南链接"), ("/sinks", "⇄", "向北应用"), ("/plugins", "⧉", "插件"), ("/system", "⚙", "系统管理")];
+const NAV: &[(&str, &str, &str)] = &[("/devices", "⌁", "设备接入"), ("/sinks", "⇄", "数据转发"), ("/plugins", "⧉", "插件"), ("/system", "⚙", "系统管理")];
 
 #[component]
 pub fn App() -> impl IntoView {

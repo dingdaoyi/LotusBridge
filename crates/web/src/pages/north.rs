@@ -1,4 +1,4 @@
-//! 北向应用（sink）与插件（已安装 = 内置 + 插件；插件中心；手动导入）。
+//! 转发应用（sink）与插件（已安装 = 内置 + 插件；插件中心；手动导入）。
 use crate::model::*;
 use crate::ui::*;
 use crate::api::Api;
@@ -8,7 +8,7 @@ use leptos_router::{components::*, hooks::*, path, NavigateOptions};
 use serde_json::{json, Value as Json};
 use std::sync::Arc;
 
-// ═══════════ 北向应用 ═══════════
+// ═══════════ 转发应用 ═══════════
 
 #[component]
 pub fn Sinks() -> impl IntoView {
@@ -44,7 +44,7 @@ pub fn Sinks() -> impl IntoView {
                 </For>
             </div>
             <Show when=move || sinks.get().and_then(|r| r.ok()).map_or(false, |v| v.is_empty())>
-                <div class="empty">"还没有北向应用。新增一个，把采集组数据推到 MQTT / 消智云 / HTTP。"</div>
+                <div class="empty">"还没有转发应用。新增一个，把采集组数据推到 MQTT / 消智云 / HTTP。"</div>
             </Show>
             <div class="pager"><span>{move || format!("共 {} 条", list.get().len())}</span></div>
             <SinkForm open=show_form editing sinks groups kinds plugins />
@@ -76,7 +76,7 @@ fn SinkCard(s: Sink, sinks: LocalResource<Result<Vec<Sink>, crate::api::ApiErr>>
     };
     let del = move |_| {
         let s = s.get();
-        if !confirm_msg("删除北向应用", &s.name, "？") {
+        if !confirm_msg("删除转发应用", &s.name, "？") {
             return;
         }
         spawn_local(async move {
@@ -170,7 +170,7 @@ fn PluginCard(p: Plugin, plugins: LocalResource<Result<Vec<Plugin>, crate::api::
     view! {
         <div class="card dev plug">
             <div class="art-col">
-                <span class="st plugin">{move || if p.get().kind == "protocol" { "插件" } else { "北向插件" }}</span>
+                <span class="st plugin">{move || if p.get().kind == "protocol" { "插件" } else { "转发插件" }}</span>
                 <img class="art" src=move || if p.get().registered { "/art/device-online.png" } else { "/art/device-error.png" } alt="" />
             </div>
             <div class="info">
@@ -273,7 +273,7 @@ fn SinkForm(open: RwSignal<bool>, editing: RwSignal<Option<Sink>>, sinks: LocalR
         });
     };
     view! {
-        <Dialog open title=move || editing.with(|e| e.is_some()).then_some("编辑北向应用").unwrap_or("新增北向应用").to_string()
+        <Dialog open title=move || editing.with(|e| e.is_some()).then_some("编辑转发应用").unwrap_or("新增转发应用").to_string()
             footer=Arc::new(move || view! {
                 <button class="btn" on:click=test>"测试连接"</button>
                 <button class="btn primary" on:click=save>"保存"</button>
@@ -298,7 +298,7 @@ fn SinkForm(open: RwSignal<bool>, editing: RwSignal<Option<Sink>>, sinks: LocalR
                                         <option value=format!("plugin:{}", p.id)>{move || format!("{} {}", p.name, p.manifest.get("label").and_then(Json::as_str).unwrap_or(""))}</option>
                                     </For>
                                     <Show when=move || plugins.get().and_then(|r| r.ok()).map(|l| l.is_empty()).unwrap_or(true)>
-                                        <option disabled=true value="">"暂无北向插件，去「插件中心」安装"</option>
+                                        <option disabled=true value="">"暂无转发插件，去「插件中心」安装"</option>
                                     </Show>
                                 </optgroup>
                                 <option value="exec">"脚本命令…"</option>
@@ -361,7 +361,7 @@ fn CenterList(center: LocalResource<Result<Vec<CenterPlugin>, crate::api::ApiErr
         center.get().and_then(|r| r.ok()).unwrap_or_default().into_iter()
             .filter(|p| (k.is_empty() || p.kind == k) && (q.is_empty() || p.label.contains(&q) || p.name.contains(&q))).collect::<Vec<_>>()
     });
-    let filters = [("", "全部"), ("protocol", "协议"), ("sink", "北向")];
+    let filters = [("", "全部"), ("protocol", "协议"), ("sink", "转发")];
     view! {
         <>
             <div class="toolbar">
@@ -431,7 +431,7 @@ fn CenterRow(p: CenterPlugin, center: LocalResource<Result<Vec<CenterPlugin>, cr
         <Dialog open=detail title=move || p.with(|p| p.label.clone()) size="sm">
             <div class="kv">
                 <span class="k">"名称"</span><span class="v mono">{move || p.with(|p| p.name.clone())}</span>
-                <span class="k">"类型"</span><span class="v">{move || if p.with(|p| p.kind == "protocol") { "采集协议（南向）" } else { "北向应用（脚本插件）" }}</span>
+                <span class="k">"类型"</span><span class="v">{move || if p.with(|p| p.kind == "protocol") { "采集协议（采集）" } else { "转发应用（脚本插件）" }}</span>
                 <span class="k">"版本"</span><span class="v">{move || p.with(|p| p.version.clone())}</span>
                 <span class="k">"入口"</span><span class="v mono">{move || p.with(|p| p.entry.clone())}</span>
             </div>
@@ -485,9 +485,9 @@ fn ImportForm(plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>, p
         <div class="card" style="max-width:760px;padding:20px">
             <div class="form-grid">
                 <Field label="插件名" required=true help="字母数字 - _"><TextInput value=name placeholder="如 my-driver" /></Field>
-                <Field label="类型" required=true help="采集协议到「向南链接」选用；北向插件到「向北应用」选用">
+                <Field label="类型" required=true help="采集协议到「设备接入」选用；转发插件到「数据转发」选用">
                     <select class="select" prop:value=move || kind.get() on:change=move |e| kind.set(event_target_value(&e))>
-                        <option value="protocol">"采集协议"</option><option value="sink">"北向应用"</option>
+                        <option value="protocol">"采集协议"</option><option value="sink">"转发插件"</option>
                     </select>
                 </Field>
                 <div class="span2"><Field label="启动命令" help="留空则改为上传脚本"><TextInput value=command placeholder="python3 plugins/examples/cpu_temp.py" /></Field></div>
@@ -538,7 +538,7 @@ fn InstalledList(plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>
                 <button class="btn primary" on:click=move |_| { plugins.refetch(); protocols.refetch(); }>"🔍 查询"</button>
                 <button class="btn primary" on:click=move |_| { let t = *PLUGIN_TAB.get().expect("tab"); t.set("import".into()); }>"⤒ 手动导入"</button>
             </div>
-            <div class="muted" style="margin:-6px 0 8px">"内置协议随网关发布、不可删除；采集插件到「向南链接 → 新增」选用，北向插件到「向北应用 → 新增」选用"</div>
+            <div class="muted" style="margin:-6px 0 8px">"内置协议随网关发布、不可删除；采集插件到「设备接入 → 新增」选用，转发插件到「数据转发 → 新增」选用"</div>
             <div class="cards">
                 <For each=move || builtin.get() key=|p| p.name.clone() let:p><ProtocolCard p /></For>
                 <For each=move || installed.get() key=|p| row_key(p.id, p) let:p><PluginCard p plugins protocols /></For>

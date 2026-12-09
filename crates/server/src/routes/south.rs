@@ -1,4 +1,4 @@
-//! 南向链接：协议列表、设备、采集组、点位。
+//! 采集链接：协议列表、设备、采集组、点位。
 use crate::error::{now, ok, ApiResult, AppError, R};
 use crate::state::AppState;
 use axum::extract::{Path, Query, State};

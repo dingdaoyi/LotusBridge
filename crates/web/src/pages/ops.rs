@@ -360,7 +360,7 @@ fn DataTab(info: LocalResource<Result<SystemInfo, crate::api::ApiErr>>, settings
     let import_name = RwSignal::new(String::new());
     let do_import = move |_| {
         let txt = import_content.get();
-        if !confirm("导入会覆盖当前全部配置（设备/采集组/点位/北向/规则/插件），继续？") {
+        if !confirm("导入会覆盖当前全部配置（设备/采集组/点位/转发/规则/插件），继续？") {
             return;
         }
         spawn_local(async move {
@@ -399,7 +399,7 @@ fn DataTab(info: LocalResource<Result<SystemInfo, crate::api::ApiErr>>, settings
 }
 
 fn label_of(k: &str) -> &'static str {
-    match k { "device" => "设备", "point_group" => "采集组", "point" => "点位", "sink" => "北向应用", "sink_group" => "北向绑定", "alarm_rule" => "告警规则", "plugin" => "插件", _ => "其他" }
+    match k { "device" => "设备", "point_group" => "采集组", "point" => "点位", "sink" => "转发应用", "sink_group" => "转发绑定", "alarm_rule" => "告警规则", "plugin" => "插件", _ => "其他" }
 }
 
 #[component]

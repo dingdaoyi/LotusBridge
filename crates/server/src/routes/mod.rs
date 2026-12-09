@@ -23,7 +23,7 @@ pub fn router(state: AppState) -> Router {
 
     let protected: Router<AppState> = Router::new()
         .route("/me", get(crate::auth::me))
-        // 南向
+        // 采集
         .route("/protocols", get(south::protocols))
         .route(
             "/devices",
@@ -58,7 +58,7 @@ pub fn router(state: AppState) -> Router {
             get(south::point_value).post(south::write_point),
         )
         .route("/points/{id}/history", get(south::point_history))
-        // 北向
+        // 转发
         .route("/sink-kinds", get(north::sink_kinds))
         .route("/sinks", get(north::list_sinks).post(north::create_sink))
         .route("/sinks/test", post(north::test_sink))

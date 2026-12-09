@@ -42,11 +42,11 @@ pub async fn build_sink(kind: &str, cfg: &Json) -> Result<Arc<dyn Sink>> {
             let t = cfg.get("timeoutMs").and_then(Json::as_u64).unwrap_or(5000);
             Ok(Arc::new(ExecSink::new(cmd, t).await?))
         }
-        other => Err(Error::msg(format!("未知的北向类型 {other:?}"))),
+        other => Err(Error::msg(format!("未知的转发类型 {other:?}"))),
     }
 }
 
-/// Human-readable metadata for the UI's "新增北向应用" form.
+/// Human-readable metadata for the UI's "新增转发应用" form.
 pub fn sink_kinds() -> Vec<Json> {
     let mut v = vec![];
     #[cfg(feature = "mqtt")]

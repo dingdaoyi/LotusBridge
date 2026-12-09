@@ -6,7 +6,7 @@
   ← {"op":"read","points":[{id,address,decode}]}   → 每个点位一行 {"point":id,"value":v} 或 {"point":id,"error":"…"}
   ← {"op":"write","point":{…},"value":v}           → {"point":id,"value":v} | {"error":"…"}
   ← {"op":"subscribe","points":[…]}  (push)        → 有数据就推 {"point":id,"value":v}
-  ← {"op":"send","event":{…}}        (北向插件)    → {"ok":true} | {"error":"…"}
+  ← {"op":"send","event":{…}}        (转发插件)    → {"ok":true} | {"error":"…"}
 
 示例：
     import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -48,7 +48,7 @@ class Plugin:
         raise NotImplementedError("不支持推送")
 
     def on_send(self, event):
-        """北向插件：event = {"type":"batch"|"alarm", ...}。"""
+        """转发插件：event = {"type":"batch"|"alarm", ...}。"""
 
 
 def describe(p):

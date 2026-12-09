@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""示例协议（poll）：每个点位返回一个区间内的随机数。用于走通「安装插件 → 新增向南链接 → 出值」全流程。
+"""示例协议（poll）：每个点位返回一个区间内的随机数。用于走通「安装插件 → 新增设备接入 → 出值」全流程。
 
 设备配置：{"min": 0, "max": 100}
 点位地址：任意字符串
@@ -24,7 +24,7 @@ class Random(Plugin):
         },
     }
     point_columns = [{"key": "address", "label": "标识", "widget": "input"}, {"key": "unit", "label": "单位", "widget": "input"}]
-    doc = {"title": "随机数示例", "bodyMd": "纯演示用：每个点位返回 `[min, max)` 内的随机数。安装后到「向南链接 → 新增」选择本协议即可。"}
+    doc = {"title": "随机数示例", "bodyMd": "纯演示用：每个点位返回 `[min, max)` 内的随机数。安装后到「设备接入 → 新增」选择本协议即可。"}
 
     def open(self, device):
         cfg = device.get("config", {})
