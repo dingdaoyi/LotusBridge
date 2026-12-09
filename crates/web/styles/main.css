@@ -241,3 +241,4 @@ textarea.input { height: auto; padding: 8px 12px; }
 .hist-readout { font-size: 12px; color: var(--title); min-height: 18px; margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
 .hist-tbl { max-height: 300px; overflow: auto; }
 .hist-tbl thead th { position: sticky; top: 0; background: var(--bg-card); z-index: 1; }
+.card.dev .st.plugin { border: 1px solid var(--primary); border-radius: 11px; padding: 0 8px; }
