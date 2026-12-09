@@ -187,7 +187,6 @@ fn PointRow(p: Point, cols: Memo<Vec<PointCol>>, live: RwSignal<HashMap<i64, Liv
                 <Show when=move || p.with(|p| p.rw != "r")>
                     <button class="btn link" on:click=move |_| writing.set(Some(p.get()))>"写入"</button>
                 </Show>
-                <button class="btn link" on:click=move |_| history.set(Some(HistTarget::Point(p.get())))>"数据"</button>
                 <button class="btn link" on:click=move |_| { editing.set(Some(p.get())); show_batch.set(true); }>"编辑"</button>
                 <button class="btn link danger" on:click=move |_| {
                     let p = p.get();
