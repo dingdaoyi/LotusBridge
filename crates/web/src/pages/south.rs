@@ -1,4 +1,4 @@
-//! 向南链接：设备卡片 → 分组 → 点位。
+//! 向南链接：设备卡片 → 采集组 → 点位。
 use crate::model::*;
 use crate::ui::*;
 use crate::{api::Api, ws, ws::Live};
@@ -93,7 +93,7 @@ fn DeviceCard(d: Device, devices: LocalResource<Result<Vec<Device>, crate::api::
     };
     let del = move |_| {
         let d = d.get();
-        if !confirm_msg("删除设备", &d.name, "及其全部分组和点位？") {
+        if !confirm_msg("删除设备", &d.name, "及其全部采集组和点位？") {
             return;
         }
         spawn_local(async move {
@@ -125,7 +125,7 @@ fn DeviceCard(d: Device, devices: LocalResource<Result<Vec<Device>, crate::api::
                 </div>
                 <div class="stats">
                     <div class="stat"><div class="n">{move || d.get().point_count}</div><div class="l">"点位数"</div></div>
-                    <div class="stat"><div class="n">{move || d.get().group_count}</div><div class="l">"分组数"</div></div>
+                    <div class="stat"><div class="n">{move || d.get().group_count}</div><div class="l">"采集组数"</div></div>
                 </div>
             </div>
             {move || st.get().1.filter(|_| !online.get()).map(|r| view! { <div class="reason">{r}</div> })}
@@ -133,7 +133,7 @@ fn DeviceCard(d: Device, devices: LocalResource<Result<Vec<Device>, crate::api::
                 <button on:click=toggle>{move || if d.get().enabled { "断开" } else { "启动" }}</button><i />
                 <button on:click=edit>"编辑"</button><i />
                 <button on:click=move |_| navigate2("/alarms", NavigateOptions::default())>"数据统计"</button><i />
-                <button on:click=move |_| navigate(&format!("/devices/{}/groups", d.get().id), NavigateOptions::default())>"分组管理"</button><i />
+                <button on:click=move |_| navigate(&format!("/devices/{}/groups", d.get().id), NavigateOptions::default())>"采集组管理"</button><i />
                 <button class="danger" on:click=del>"删除"</button>
             </div>
         </div>
@@ -154,7 +154,7 @@ fn GroupRow(g: Group, groups: LocalResource<Result<Vec<Group>, crate::api::ApiEr
                 <button class="btn link" on:click=move |_| { editing.set(Some(g.get())); show_form.set(true); }>"编辑"</button>
                 <button class="btn link danger" on:click=move |_| {
                     let g = g.get();
-                    if confirm_msg("删除分组", &g.name, "及其点位？") {
+                    if confirm_msg("删除采集组", &g.name, "及其点位？") {
                         spawn_local(async move { match Api::delete::<Json>(&format!("/groups/{}", g.id)).await { Ok(_) => groups.refetch(), Err(e) => toast("err", &e.msg) } });
                     }
                 }>"删除"</button>
@@ -171,19 +171,17 @@ pub struct LiveSample {
 }
 
 #[component]
-fn PointRow(p: Point, live: RwSignal<HashMap<i64, LiveSample>>, points: LocalResource<Result<Page<Point>, crate::api::ApiErr>>, editing: RwSignal<Option<Point>>, show_batch: RwSignal<bool>, writing: RwSignal<Option<Point>>) -> impl IntoView {
+fn PointRow(p: Point, cols: Memo<Vec<PointCol>>, live: RwSignal<HashMap<i64, LiveSample>>, points: LocalResource<Result<Page<Point>, crate::api::ApiErr>>, editing: RwSignal<Option<Point>>, show_batch: RwSignal<bool>, writing: RwSignal<Option<Point>>) -> impl IntoView {
     let p = RwSignal::new(p);
     view! {
         <tr>
-            <td>{move || p.get().name}</td>
-            <td class="mono">{move || p.get().address}</td>
-            <td>{move || p.get().decode.get("type").and_then(Json::as_str).unwrap_or("—").to_string()}</td>
-            <td>{move || rw_label(&p.get().rw)}</td>
-            <td>{move || p.get().decode.get("scale").map(fmt_json).unwrap_or_else(|| "1".into())}</td>
-            <td>{move || p.get().unit.unwrap_or_default()}</td>
-            <td><LiveCell point_id=move || p.get().id initial=p.with(|p| (p.value.clone(), p.error.clone())) live /></td>
+            <td>{move || p.with(|p| p.name.clone())}</td>
+            <For each=move || cols.get() key=|c| c.key.clone() let:c>
+                <PointCell p key=c.key />
+            </For>
+            <td><LiveCell point_id=move || p.with(|p| p.id) initial=p.with(|p| (p.value.clone(), p.error.clone())) live /></td>
             <td class="ops">
-                <Show when=move || p.get().rw != "r">
+                <Show when=move || p.with(|p| p.rw != "r")>
                     <button class="btn link" on:click=move |_| writing.set(Some(p.get()))>"写入"</button>
                 </Show>
                 <button class="btn link" on:click=move |_| { editing.set(Some(p.get())); show_batch.set(true); }>"编辑"</button>
@@ -196,6 +194,70 @@ fn PointRow(p: Point, live: RwSignal<HashMap<i64, LiveSample>>, points: LocalRes
             </td>
         </tr>
     }
+}
+
+#[component]
+fn PointCell(p: RwSignal<Point>, #[prop(into)] key: String) -> impl IntoView {
+    let cls = if key.starts_with("decode.") || key == "address" { "mono" } else { "" };
+    view! { <td class=cls>{move || p.with(|p| point_cell(p, &key))}</td> }
+}
+
+/// Columns a point shows for a protocol: the protocol's declared ones, or the minimal fallback.
+fn point_cols(proto: Option<&ProtocolMeta>) -> Vec<PointCol> {
+    match proto {
+        Some(p) if !p.point_columns.is_empty() => {
+            let mut c = p.point_columns.clone();
+            c.push(PointCol { key: "rw".into(), label: "属性".into(), widget: "select".into() });
+            c
+        }
+        _ => vec![
+            PointCol { key: "address".into(), label: "标识".into(), widget: "input".into() },
+            PointCol { key: "unit".into(), label: "单位".into(), widget: "input".into() },
+            PointCol { key: "rw".into(), label: "属性".into(), widget: "select".into() },
+        ],
+    }
+}
+
+fn point_cell(p: &Point, key: &str) -> String {
+    match key {
+        "address" => p.address.clone(),
+        "unit" => p.unit.clone().unwrap_or_default(),
+        "description" => p.description.clone().unwrap_or_default(),
+        "rw" => rw_label(&p.rw).to_string(),
+        k => k.strip_prefix("decode.").and_then(|f| p.decode.get(f)).map(fmt_json).unwrap_or_default(),
+    }
+}
+
+/// JSON-Schema property behind a column key (`decode.scale` → `properties.scale`).
+fn col_schema(proto: Option<&ProtocolMeta>, key: &str) -> Option<Json> {
+    let field = key.strip_prefix("decode.")?;
+    proto?.decode_schema.get("properties")?.get(field).cloned()
+}
+
+/// Coerce a form string to the schema's type.
+fn coerce(proto: Option<&ProtocolMeta>, key: &str, raw: &str) -> Json {
+    let ty = col_schema(proto, key).and_then(|s| s.get("type").and_then(Json::as_str).map(String::from)).unwrap_or_else(|| "string".into());
+    match ty.as_str() {
+        "integer" => raw.trim().parse::<i64>().map(|v| json!(v)).unwrap_or(Json::Null),
+        "number" => raw.trim().parse::<f64>().map(|v| json!(v)).unwrap_or(Json::Null),
+        "boolean" => json!(matches!(raw.trim(), "true" | "1" | "on")),
+        _ => json!(raw),
+    }
+}
+
+fn set_json_path(v: &mut Json, key: &str, val: Json) {
+    let mut cur = v;
+    for (i, seg) in key.split('.').enumerate() {
+        if i == key.split('.').count() - 1 {
+            cur[seg] = val;
+            break;
+        }
+        cur = &mut cur[seg];
+    }
+}
+
+fn json_path(v: &Json, key: &str) -> Json {
+    key.split('.').try_fold(v, |acc, seg| acc.get(seg)).cloned().unwrap_or(Json::Null)
 }
 
 /// 新增 / 编辑设备：基本信息 + 按协议 schema 动态渲染的配置 + 右侧插件说明。
@@ -312,7 +374,7 @@ fn DeviceForm(open: RwSignal<bool>, editing: RwSignal<Option<Device>>, devices: 
     }
 }
 
-// ═══════════ 分组 ═══════════
+// ═══════════ 采集组 ═══════════
 
 #[component]
 pub fn Groups() -> impl IntoView {
@@ -328,7 +390,7 @@ pub fn Groups() -> impl IntoView {
             <div class="crumbs">
                 <a href="/devices" class="cur">"向南链接"</a><span>"›"</span>
                 <span>{move || device.get().and_then(|r| r.ok()).map(|d| d.name).unwrap_or_default()}</span><span>"›"</span>
-                <span class="cur">"分组管理"</span>
+                <span class="cur">"采集组管理"</span>
             </div>
             <div class="toolbar">
                 <button class="btn primary" on:click=move |_| { editing.set(None); show_form.set(true); }>"＋ 新增"</button>
@@ -404,7 +466,7 @@ fn GroupForm(open: RwSignal<bool>, editing: RwSignal<Option<Group>>, device_id: 
         });
     };
     view! {
-        <Dialog open title=move || editing.with(|e| e.is_some()).then_some("编辑分组").unwrap_or("新增分组").to_string() size="sm"
+        <Dialog open title=move || editing.with(|e| e.is_some()).then_some("编辑采集组").unwrap_or("新增采集组").to_string() size="sm"
             footer=Arc::new(move || view! {
                 <button class="btn primary" on:click=save>"保存"</button>
                 <button class="btn" on:click=move |_| open.set(false)>"取消"</button>
@@ -446,6 +508,12 @@ pub fn Points() -> impl IntoView {
     let show_batch = RwSignal::new(false);
     let editing = RwSignal::new(None::<Point>);
     let writing = RwSignal::new(None::<Point>);
+    let protocols = LocalResource::new(|| Api::get::<Vec<ProtocolMeta>>("/protocols"));
+    let proto = Memo::new(move |_| {
+        let name = device.get().and_then(|r| r.ok()).map(|d| d.protocol).unwrap_or_default();
+        protocols.get().and_then(|r| r.ok()).and_then(|l| l.into_iter().find(|p| p.name == name))
+    });
+    let cols = Memo::new(move |_| point_cols(proto.get().as_ref()));
     view! {
         <div class="page">
             <div class="crumbs">
@@ -460,16 +528,18 @@ pub fn Points() -> impl IntoView {
             </div>
             <table class="tbl">
                 <thead><tr>
-                    <th>"点位名称"</th><th>"节点编号"</th><th>"类型"</th><th>"属性"</th><th>"精度"</th><th>"单位"</th><th>"当前值"</th><th>"操作"</th>
+                    <th>"点位名称"</th>
+                    <For each=move || cols.get() key=|c| c.key.clone() let:c><th>{c.label.clone()}</th></For>
+                    <th>"当前值"</th><th>"操作"</th>
                 </tr></thead>
                 <tbody>
                     <For each=move || points.get().and_then(|r| r.ok()).map(|p| p.items).unwrap_or_default() key=|p| p.id let:p>
-                        <PointRow p live points editing show_batch writing />
+                        <PointRow p cols live points editing show_batch writing />
                     </For>
                 </tbody>
             </table>
             <Pagination total=move || points.get().and_then(|r| r.ok()).map(|p| p.total).unwrap_or(0) page size=50 />
-            <PointsForm open=show_batch editing group_id points />
+            <PointsForm open=show_batch editing group_id points cols proto />
             <WriteDialog point=writing points />
         </div>
     }
@@ -499,47 +569,141 @@ fn LiveCell(#[prop(into)] point_id: Signal<i64>, #[prop(into)] initial: Signal<(
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct RowIn {
     id: u32,
     name: RwSignal<String>,
-    address: RwSignal<String>,
-    ty: RwSignal<String>,
     rw: RwSignal<String>,
-    scale: RwSignal<String>,
-    unit: RwSignal<String>,
+    /// form strings by column key (`address`, `unit`, `decode.type`, …)
+    vals: RwSignal<Json>,
 }
 
-/// 行内表格批量录入（「新增点位」弹窗）。
+fn blank_row(cols: &[PointCol], proto: Option<&ProtocolMeta>) -> RowIn {
+    let mut vals = json!({});
+    for c in cols {
+        if let Some(d) = col_schema(proto, &c.key).and_then(|s| s.get("default").cloned()) {
+            set_json_path(&mut vals, &c.key, d);
+        }
+    }
+    RowIn { id: next_id(), name: RwSignal::new(String::new()), rw: RwSignal::new("r".into()), vals: RwSignal::new(vals) }
+}
+
+fn row_from(p: &Point, cols: &[PointCol]) -> RowIn {
+    let mut vals = json!({});
+    for c in cols {
+        set_json_path(&mut vals, &c.key, json!(point_cell(p, &c.key)));
+    }
+    RowIn { id: next_id(), name: RwSignal::new(p.name.clone()), rw: RwSignal::new(p.rw.clone()), vals: RwSignal::new(vals) }
+}
+
 #[component]
-fn PointsForm(open: RwSignal<bool>, editing: RwSignal<Option<Point>>, group_id: Memo<i64>, points: LocalResource<Result<Page<Point>, crate::api::ApiErr>>) -> impl IntoView {
+fn CellInput(vals: RwSignal<Json>, #[prop(into)] key: String, #[prop(into)] ph: String) -> impl IntoView {
+    let s = RwSignal::new(vals.with(|v| json_path(v, &key).as_str().unwrap_or("").to_string()));
+    Effect::new(move |_| {
+        let val = json!(s.get());
+        vals.update(|v| set_json_path(v, &key, val));
+    });
+    view! { <TextInput value=s placeholder=ph sm=true /> }
+}
+
+#[component]
+fn CellSelect(vals: RwSignal<Json>, #[prop(into)] key: String, options: Arc<Vec<String>>) -> impl IntoView {
+    let k = key.clone();
+    let cur = Memo::new(move |_| vals.with(|v| json_path(v, &k).as_str().unwrap_or("").to_string()));
+    view! {
+        <select class="select input sm" prop:value=move || cur.get() on:change=move |e| {
+            let val = json!(event_target_value(&e));
+            vals.update(|v| set_json_path(v, &key, val));
+        }>
+            <For each=move || (*options).clone() key=|o| o.clone() let:o><option value=o.clone()>{o.clone()}</option></For>
+        </select>
+    }
+}
+
+/// One protocol-declared cell of the batch form: select when the schema has an enum, else text.
+#[component]
+fn ProtoCell(vals: RwSignal<Json>, c: PointCol, proto: Memo<Option<ProtocolMeta>>) -> impl IntoView {
+    let key = c.key.clone();
+    let ks = key.clone();
+    let schema = Memo::new(move |_| col_schema(proto.get().as_ref(), &ks));
+    let options = Memo::new(move |_| {
+        schema.get().and_then(|s| s.get("enum").and_then(Json::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())).unwrap_or_default()
+    });
+    let ph = Memo::new(move |_| schema.get().and_then(|s| s.get("description").and_then(Json::as_str).map(String::from)).unwrap_or_else(|| "请输入".into()));
+    let ki = key.clone();
+    let ksel = key.clone();
+    view! {
+        <Show when=move || c.widget == "select" fallback=move || view! { <CellInput vals key=ki.clone() ph=ph.get() /> }.into_any()>
+            <CellSelect vals key=ksel.clone() options=Arc::new(options.get()) />
+        </Show>
+    }
+}
+
+/// One row of the batch form: name, then one cell per protocol column, then rw and ops.
+#[component]
+fn FormRow(r: RowIn, cols: Memo<Vec<PointCol>>, proto: Memo<Option<ProtocolMeta>>, rows: RwSignal<Vec<RowIn>>) -> impl IntoView {
+    let fcols = Memo::new(move |_| cols.with(|c| c.iter().filter(|c| c.key != "rw").cloned().collect::<Vec<_>>()));
+    view! {
+        <tr>
+            <td><TextInput value=r.name placeholder="请输入" sm=true /></td>
+            <For each=move || fcols.get() key=|c| c.key.clone() let:c>
+                <td><ProtoCell vals=r.vals c proto /></td>
+            </For>
+            <td>
+                <select class="select input sm" prop:value=move || r.rw.get() on:change=move |e| r.rw.set(event_target_value(&e))>
+                    <option value="r">"读"</option><option value="w">"写"</option><option value="rw">"读写"</option>
+                </select>
+            </td>
+            <td class="ops"><button class="btn link danger" on:click=move |_| { let id = r.id; rows.update(|v| { if let Some(i) = v.iter().position(|x| x.id == id) { v.remove(i); } }); }>"删除"</button></td>
+        </tr>
+    }
+}
+
+/// 行内表格批量录入（「新增点位」弹窗），列由协议声明。
+#[component]
+fn PointsForm(open: RwSignal<bool>, editing: RwSignal<Option<Point>>, group_id: Memo<i64>, points: LocalResource<Result<Page<Point>, crate::api::ApiErr>>, cols: Memo<Vec<PointCol>>, proto: Memo<Option<ProtocolMeta>>) -> impl IntoView {
     let rows = RwSignal::new(Vec::<RowIn>::new());
     let err = RwSignal::new(None::<String>);
     Effect::new(move |_| {
         if open.get() {
             err.set(None);
+            let (cols, proto) = (cols.get(), proto.get());
             let existing: Vec<Point> = editing.with(|e| e.iter().cloned().collect());
-            if existing.is_empty() {
-                rows.set((0..3).map(|_| blank_row()).collect());
+            rows.set(if existing.is_empty() {
+                (0..3).map(|_| blank_row(&cols, proto.as_ref())).collect()
             } else {
-                rows.set(existing.iter().map(|p| RowIn {
-                    id: next_id(),
-                    name: RwSignal::new(p.name.clone()),
-                    address: RwSignal::new(p.address.clone()),
-                    ty: RwSignal::new(p.decode.get("type").and_then(Json::as_str).unwrap_or("u16").to_string()),
-                    rw: RwSignal::new(p.rw.clone()),
-                    scale: RwSignal::new(p.decode.get("scale").map(fmt_json).unwrap_or_else(|| "1".into())),
-                    unit: RwSignal::new(p.unit.clone().unwrap_or_default()),
-                }).collect());
-            }
+                existing.iter().map(|p| row_from(p, &cols)).collect()
+            });
         }
     });
+    let add_row = move |_| {
+        let (cols, proto) = (cols.get(), proto.get());
+        rows.update(|v| v.push(blank_row(&cols, proto.as_ref())));
+    };
     let save = move |_| {
         let gid = group_id.get();
-        let body_rows: Vec<Json> = rows.with(|r| r.iter().filter(|r| !r.name.try_get().unwrap_or_default().trim().is_empty()).map(|r| json!({
-            "name": r.name.get(), "address": r.address.get(), "rw": r.rw.get(), "unit": r.unit.get(),
-            "decode": {"type": r.ty.get(), "scale": r.scale.get().parse::<f64>().unwrap_or(1.0)}
-        })).collect());
+        let (cols, proto) = (cols.get(), proto.get());
+        let mut bad = None;
+        let body_rows: Vec<Json> = rows.with(|r| {
+            r.iter().filter(|r| !r.name.try_get().unwrap_or_default().trim().is_empty()).map(|r| {
+                let mut b = json!({ "name": r.name.get(), "rw": r.rw.get() });
+                for c in &cols {
+                    let raw = r.vals.with(|v| json_path(v, &c.key).as_str().unwrap_or("").to_string());
+                    set_json_path(&mut b, &c.key, coerce(proto.as_ref(), &c.key, &raw));
+                }
+                if b["address"].as_str().is_none_or(|s| s.trim().is_empty()) && bad.is_none() {
+                    bad = Some(format!("「{}」的{}不能为空", b["name"].as_str().unwrap_or(""), cols.iter().find(|c| c.key == "address").map(|c| c.label.as_str()).unwrap_or("标识")));
+                }
+                if let Some(d) = b["decode"].as_object_mut() {
+                    d.retain(|_, v| !v.is_null());
+                }
+                b
+            }).collect()
+        });
+        if let Some(m) = bad {
+            err.set(Some(m));
+            return;
+        }
         if body_rows.is_empty() {
             err.set(Some("至少填写一行".into()));
             return;
@@ -577,28 +741,17 @@ fn PointsForm(open: RwSignal<bool>, editing: RwSignal<Option<Point>>, group_id: 
             }.into_any())>
             <table class="tbl">
                 <thead><tr>
-                    <th>"*点位名称"</th><th>"*节点编号"</th><th>"*属性"</th><th>"*类型"</th><th>"乘系数"</th><th>"单位"</th><th>"操作"</th>
+                    <th>"*点位名称"</th>
+                    <For each=move || cols.with(|c| c.iter().filter(|c| c.key != "rw").cloned().collect::<Vec<_>>()) key=|c| c.key.clone() let:c><th>{format!("*{}", c.label)}</th></For>
+                    <th>"*属性"</th><th>"操作"</th>
                 </tr></thead>
                 <tbody>
                     <For each=move || rows.get() key=|r| r.id let:r>
-                        <tr>
-                            <td><TextInput value=r.name placeholder="请输入" sm=true /></td>
-                            <td><TextInput value=r.address placeholder="如 3!100" sm=true /></td>
-                            <td><select class="select input sm" prop:value=move || r.rw.get() on:change=move |e| r.rw.set(event_target_value(&e))>
-                                <option value="r">"读"</option><option value="w">"写"</option><option value="rw">"读写"</option>
-                            </select></td>
-                            <td><select class="select input sm" prop:value=move || r.ty.get() on:change=move |e| r.ty.set(event_target_value(&e))>
-                                <option value="u16">"u16"</option><option value="i16">"i16"</option><option value="u32">"u32"</option><option value="i32">"i32"</option>
-                                <option value="f32">"f32"</option><option value="f64">"f64"</option><option value="bit">"bit"</option><option value="bool">"bool"</option><option value="string">"string"</option>
-                            </select></td>
-                            <td><TextInput value=r.scale placeholder="1" sm=true /></td>
-                            <td><TextInput value=r.unit placeholder="如 ℃" sm=true /></td>
-                            <td class="ops"><button class="btn link danger" on:click=move |_| { let id = r.id; rows.update(|v| { if let Some(i) = v.iter().position(|x| x.id == id) { v.remove(i); } }); }>"删除"</button></td>
-                        </tr>
+                        <FormRow r cols proto rows />
                     </For>
                 </tbody>
             </table>
-            <div class="mt8"><button class="btn sm" on:click=move |_| rows.update(|v| v.push(blank_row()))>"＋ 新增一行"</button></div>
+            <div class="mt8"><button class="btn sm" on:click=add_row>"＋ 新增一行"</button></div>
             {move || err.get().map(|e| view! { <div class="err mt8">{e}</div> })}
         </Dialog>
     }
@@ -607,10 +760,6 @@ fn PointsForm(open: RwSignal<bool>, editing: RwSignal<Option<Point>>, group_id: 
 static ROW_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
 fn next_id() -> u32 {
     ROW_ID.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
-}
-
-fn blank_row() -> RowIn {
-    RowIn { id: next_id(), name: RwSignal::new(String::new()), address: RwSignal::new(String::new()), ty: RwSignal::new("u16".into()), rw: RwSignal::new("r".into()), scale: RwSignal::new("1".into()), unit: RwSignal::new(String::new()) }
 }
 
 #[component]

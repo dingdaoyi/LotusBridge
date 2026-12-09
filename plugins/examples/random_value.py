@@ -23,7 +23,7 @@ class Random(Plugin):
             "max": {"type": "number", "default": 100, "title": "最大值"},
         },
     }
-    point_columns = [{"key": "address", "label": "标识", "widget": "input"}]
+    point_columns = [{"key": "address", "label": "标识", "widget": "input"}, {"key": "unit", "label": "单位", "widget": "input"}]
     doc = {"title": "随机数示例", "bodyMd": "纯演示用：每个点位返回 `[min, max)` 内的随机数。安装后到「向南链接 → 新增」选择本协议即可。"}
 
     def open(self, device):

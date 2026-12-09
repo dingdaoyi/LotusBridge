@@ -112,7 +112,7 @@ fn meta(name: &str, label: &str, device_schema: Json) -> ProtocolMeta {
             }
         }),
         point_columns: vec![
-            PointCol { key: "address".into(), label: "节点编号".into(), widget: "input".into() },
+            PointCol { key: "address".into(), label: "地址".into(), widget: "input".into() },
             PointCol { key: "decode.type".into(), label: "类型".into(), widget: "select".into() },
             PointCol { key: "decode.scale".into(), label: "乘系数".into(), widget: "number".into() },
             PointCol { key: "decode.offset".into(), label: "偏移量".into(), widget: "number".into() },
@@ -121,7 +121,7 @@ fn meta(name: &str, label: &str, device_schema: Json) -> ProtocolMeta {
         doc: Doc {
             title: Some("Modbus 地址格式".into()),
             body_md: Some(
-                "节点编号写作 `功能码!寄存器`：`3!100` 保持寄存器、`4!100` 输入寄存器、`0!5` 线圈、`1!5` 离散输入。\n\n\
+                "地址写作 `功能码!寄存器`：`3!100` 保持寄存器、`4!100` 输入寄存器、`0!5` 线圈、`1!5` 离散输入。\n\n\
                  从站地址填在设备的「从站地址」里。RTU 总线上多个从站共用一条串口时，每个从站建一个设备，串口路径填一样的即可。"
                     .into(),
             ),

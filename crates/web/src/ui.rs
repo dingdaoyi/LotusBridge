@@ -139,7 +139,7 @@ pub fn Field(#[prop(into)] label: String, #[prop(optional)] required: bool, #[pr
 
 /// `<input>` bound to a string signal.
 #[component]
-pub fn TextInput(#[prop(into)] value: RwSignal<String>, #[prop(optional)] placeholder: &'static str, #[prop(optional)] sm: bool, #[prop(optional)] r#type: &'static str) -> impl IntoView {
+pub fn TextInput(#[prop(into)] value: RwSignal<String>, #[prop(optional, into)] placeholder: String, #[prop(optional)] sm: bool, #[prop(optional)] r#type: &'static str) -> impl IntoView {
     let class = if sm { "input sm" } else { "input" };
     view! {
         <input class=class type=r#type placeholder=placeholder prop:value=move || value.get()

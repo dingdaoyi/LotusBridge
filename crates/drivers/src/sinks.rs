@@ -61,7 +61,7 @@ pub fn sink_kinds() -> Vec<Json> {
                 "topic":{"type":"string","title":"主题","default":"lotus/{deviceId}/{group}","description":"可用占位符 {deviceId} {device} {groupId} {group}"},
                 "forwardAlarms":{"type":"boolean","title":"转发告警","default":true},
                 "timeoutMs":{"type":"integer","minimum":500,"default":5000,"title":"超时(ms)"}
-            }},"doc":{"bodyMd":"每个分组每轮采集后推送一条 JSON：`{\"type\":\"batch\",\"ts\":…,\"device\":…,\"group\":…,\"values\":{\"点位名\":值}}`。告警推到 `主题/alarm`。"}}));
+            }},"doc":{"bodyMd":"每个采集组每轮采集后推送一条 JSON：`{\"type\":\"batch\",\"ts\":…,\"device\":…,\"group\":…,\"values\":{\"点位名\":值}}`。告警推到 `主题/alarm`。"}}));
         v.push(json!({"kind":"xiaozhiyun","label":"消智云","schema":{
             "type":"object","required":["url"],
             "properties":{
@@ -74,7 +74,7 @@ pub fn sink_kinds() -> Vec<Json> {
                 "systemType":{"type":"integer","title":"系统类型","default":1},
                 "systemAddress":{"type":"integer","title":"系统地址","default":1},
                 "timeoutMs":{"type":"integer","minimum":500,"default":5000,"title":"超时(ms)"}
-            }},"doc":{"title":"消智云","bodyMd":"按消智云 `multi_prop` 格式推送到 `{topicPrefix}/multi_prop/{分组ID}`。点位名作为 identifier，地址作为 unitAddress，描述作为 unitDiscretion。"}}));
+            }},"doc":{"title":"消智云","bodyMd":"按消智云 `multi_prop` 格式推送到 `{topicPrefix}/multi_prop/{采集组ID}`。点位名作为 identifier，地址作为 unitAddress，描述作为 unitDiscretion。"}}));
     }
     #[cfg(feature = "http")]
     v.push(json!({"kind":"http","label":"HTTP Webhook","schema":{

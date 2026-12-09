@@ -44,7 +44,7 @@ pub fn Sinks() -> impl IntoView {
                 </For>
             </div>
             <Show when=move || sinks.get().and_then(|r| r.ok()).map_or(false, |v| v.is_empty())>
-                <div class="empty">"还没有北向应用。新增一个，把分组数据推到 MQTT / 消智云 / HTTP。"</div>
+                <div class="empty">"还没有北向应用。新增一个，把采集组数据推到 MQTT / 消智云 / HTTP。"</div>
             </Show>
             <div class="pager"><span>{move || format!("共 {} 条", list.get().len())}</span></div>
             <SinkForm open=show_form editing sinks groups kinds plugins />
@@ -91,11 +91,11 @@ fn SinkCard(s: Sink, sinks: LocalResource<Result<Vec<Sink>, crate::api::ApiErr>>
             <div class="info">
                 <div class="name">{move || s.get().name}</div>
                 <div class="kv">
-                    <span>"组："</span><b>{move || bound.get().join(" / ")}</b>
+                    <span>"采集组："</span><b>{move || bound.get().join(" / ")}</b>
                     <span>"类型："</span><b>{kind_label}</b>
                 </div>
                 <div class="stats">
-                    <div class="stat"><div class="n">{move || s.get().group_ids.len()}</div><div class="l">"分组数"</div></div>
+                    <div class="stat"><div class="n">{move || s.get().group_ids.len()}</div><div class="l">"采集组数"</div></div>
                 </div>
             </div>
             <div class="actions">
@@ -303,8 +303,8 @@ fn SinkForm(open: RwSignal<bool>, editing: RwSignal<Option<Sink>>, sinks: LocalR
                     {move || err.get().map(|e| view! { <div class="err mt8">{e}</div> })}
                 </div>
                 <div class="doc">
-                    <h4>"绑定分组"</h4>
-                    <div class="muted" style="font-size:12px;margin-bottom:8px">"勾选哪些分组的数据推送到这个应用"</div>
+                    <h4>"绑定采集组"</h4>
+                    <div class="muted" style="font-size:12px;margin-bottom:8px">"勾选哪些采集组的数据推送到这个应用"</div>
                     <For each=move || groups.get().and_then(|r| r.ok()).unwrap_or_default() key=|g| g.id let:g>
                         <label class="radio-row" style="height:28px">
                             <input type="checkbox" prop:checked=move || bound.with(|v| v.contains(&g.id))

@@ -101,7 +101,7 @@ fn AlarmList(list: LocalResource<Result<Json, crate::api::ApiErr>>, page: RwSign
             view! {
                 <>
                     <table class="tbl">
-                        <thead><tr><th>"级别"</th><th>"时间"</th><th>"设备"</th><th>"分组"</th><th>"点位"</th><th>"值"</th><th>"消息"</th><th>"状态"</th><th>"操作"</th></tr></thead>
+                        <thead><tr><th>"级别"</th><th>"时间"</th><th>"设备"</th><th>"采集组"</th><th>"点位"</th><th>"值"</th><th>"消息"</th><th>"状态"</th><th>"操作"</th></tr></thead>
                         <tbody>
                             <For each=move || p.items.clone() key=|a| a.id let:a>
                                 <AlarmRow a list />
@@ -124,7 +124,7 @@ fn RulesList(points: LocalResource<Result<Page<Point>, crate::api::ApiErr>>, dev
     view! {
         <>
             <table class="tbl">
-                <thead><tr><th>"级别"</th><th>"设备"</th><th>"分组"</th><th>"点位"</th><th>"条件"</th><th>"持续"</th><th>"状态"</th><th>"操作"</th></tr></thead>
+                <thead><tr><th>"级别"</th><th>"设备"</th><th>"采集组"</th><th>"点位"</th><th>"条件"</th><th>"持续"</th><th>"状态"</th><th>"操作"</th></tr></thead>
                 <tbody>
                     <For each=move || rules.get().and_then(|r| r.ok()).unwrap_or_default() key=|r| r.id let:r>
                         <RuleRow r rules />
@@ -252,7 +252,7 @@ fn RuleForm(open: RwSignal<bool>, points: LocalResource<Result<Page<Point>, crat
                         <For each=move || devices.get().and_then(|r| r.ok()).unwrap_or_default() key=|d| d.id let:d><option value=d.id.to_string()>{d.name}</option></For>
                     </select>
                 </Field>
-                <Field label="分组" required=true class="span2">
+                <Field label="采集组" required=true class="span2">
                     <select class="select" prop:value=move || group.get() on:change=move |e| { group.set(event_target_value(&e)); point.set(String::new()); }>
                         <option value="">"请选择"</option>
                         <For each=move || groups_of.get() key=|g| g.id let:g><option value=g.id.to_string()>{g.name}</option></For>
@@ -272,7 +272,7 @@ fn RuleForm(open: RwSignal<bool>, points: LocalResource<Result<Page<Point>, crat
                 <Field label="持续时间 (ms)" help="越限持续这么久才触发，0 = 立即"><NumInput value=for_ms /></Field>
                 <Field label="下限"><NumInput value=min placeholder="不限则留空" /></Field>
                 <Field label="上限"><NumInput value=max placeholder="不限则留空" /></Field>
-                <Field label="消息模板" class="span2"><TextInput value=message placeholder="留空自动生成：设备.分组.点位 = 值 越限 [a, b]" /></Field>
+                <Field label="消息模板" class="span2"><TextInput value=message placeholder="留空自动生成：设备.采集组.点位 = 值 越限 [a, b]" /></Field>
             </div>
             {move || err.get().map(|e| view! { <div class="err mt8">{e}</div> })}
         </Dialog>
@@ -360,7 +360,7 @@ fn DataTab(info: LocalResource<Result<SystemInfo, crate::api::ApiErr>>, settings
     let import_name = RwSignal::new(String::new());
     let do_import = move |_| {
         let txt = import_content.get();
-        if !confirm("导入会覆盖当前全部配置（设备/分组/点位/北向/规则/插件），继续？") {
+        if !confirm("导入会覆盖当前全部配置（设备/采集组/点位/北向/规则/插件），继续？") {
             return;
         }
         spawn_local(async move {
@@ -399,7 +399,7 @@ fn DataTab(info: LocalResource<Result<SystemInfo, crate::api::ApiErr>>, settings
 }
 
 fn label_of(k: &str) -> &'static str {
-    match k { "device" => "设备", "point_group" => "分组", "point" => "点位", "sink" => "北向应用", "sink_group" => "北向绑定", "alarm_rule" => "告警规则", "plugin" => "插件", _ => "其他" }
+    match k { "device" => "设备", "point_group" => "采集组", "point" => "点位", "sink" => "北向应用", "sink_group" => "北向绑定", "alarm_rule" => "告警规则", "plugin" => "插件", _ => "其他" }
 }
 
 #[component]

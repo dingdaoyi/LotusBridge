@@ -1,4 +1,4 @@
-//! 南向链接：协议列表、设备、分组、点位。
+//! 南向链接：协议列表、设备、采集组、点位。
 use crate::error::{now, ok, ApiResult, AppError, R};
 use crate::state::AppState;
 use axum::extract::{Path, Query, State};
@@ -288,7 +288,7 @@ pub async fn create_group(
     Body(req): Body<CreateGroup>,
 ) -> ApiResult<GroupView> {
     if req.name.trim().is_empty() {
-        return Err(AppError::bad_request("分组名称不能为空"));
+        return Err(AppError::bad_request("采集组名称不能为空"));
     }
     if req.interval_ms < 100 || req.timeout_ms < 100 {
         return Err(AppError::bad_request("采集间隔和超时不能小于 100ms"));
@@ -321,7 +321,7 @@ pub async fn get_group(State(app): State<AppState>, Path(id): Path<i64>) -> ApiR
     .bind(id)
     .fetch_optional(&app.db)
     .await?
-    .ok_or_else(|| AppError::not_found("分组"))?;
+    .ok_or_else(|| AppError::not_found("采集组"))?;
     Ok(R::ok(group_view(&row)?))
 }
 
@@ -343,7 +343,7 @@ pub async fn update_group(
         .execute(&app.db)
         .await?;
     if r.rows_affected() == 0 {
-        return Err(AppError::not_found("分组"));
+        return Err(AppError::not_found("采集组"));
     }
     app.engine.bump();
     get_group(State(app), Path(id)).await
@@ -358,7 +358,7 @@ pub async fn delete_group(
         .execute(&app.db)
         .await?;
     if r.rows_affected() == 0 {
-        return Err(AppError::not_found("分组"));
+        return Err(AppError::not_found("采集组"));
     }
     app.engine.bump();
     Ok(ok())
@@ -476,7 +476,7 @@ pub async fn list_points(
 async fn protocol_of_group(app: &AppState, group_id: i64) -> Result<String, AppError> {
     let g = lotus_engine::store::group_by_id(&app.db, group_id)
         .await?
-        .ok_or_else(|| AppError::not_found("分组"))?;
+        .ok_or_else(|| AppError::not_found("采集组"))?;
     let d = lotus_engine::store::device_by_id(&app.db, g.device_id)
         .await?
         .ok_or_else(|| AppError::not_found("设备"))?;
@@ -501,7 +501,7 @@ fn validate_point(
     decode: &Json,
 ) -> Result<Rw, AppError> {
     if name.trim().is_empty() || address.trim().is_empty() {
-        return Err(AppError::bad_request("点位名称和节点编号不能为空"));
+        return Err(AppError::bad_request("点位名称和地址不能为空"));
     }
     let rw = parse_rw(rw)?;
     let meta = app
@@ -590,7 +590,7 @@ pub async fn create_points_batch(
         let protocol = {
             let g = lotus_engine::store::group_by_id(&app.db, req.group_id)
                 .await?
-                .ok_or_else(|| AppError::not_found("分组"))?;
+                .ok_or_else(|| AppError::not_found("采集组"))?;
             lotus_engine::store::device_by_id(&app.db, g.device_id)
                 .await?
                 .ok_or_else(|| AppError::not_found("设备"))?
@@ -670,7 +670,7 @@ pub async fn point_value(State(app): State<AppState>, Path(id): Path<i64>) -> Ap
         .ok_or_else(|| AppError::not_found("点位"))?;
     let g = lotus_engine::store::group_by_id(&app.db, p.group_id)
         .await?
-        .ok_or_else(|| AppError::not_found("分组"))?;
+        .ok_or_else(|| AppError::not_found("采集组"))?;
     let ttl = std::time::Duration::from_millis((g.interval_ms * 2 + 1000) as u64);
     let s = match app.engine.cache().fresh(id, ttl) {
         Some(s) => s,
@@ -707,7 +707,7 @@ pub async fn write_point(
     }
     let g = lotus_engine::store::group_by_id(&app.db, p.group_id)
         .await?
-        .ok_or_else(|| AppError::not_found("分组"))?;
+        .ok_or_else(|| AppError::not_found("采集组"))?;
     let d = lotus_engine::store::device_by_id(&app.db, g.device_id)
         .await?
         .ok_or_else(|| AppError::not_found("设备"))?;
