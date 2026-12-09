@@ -23,5 +23,5 @@ gloo-net = "0.6"
 gloo-timers = { version = "0.3", features = ["futures"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["Window", "Storage", "WebSocket", "MessageEvent", "CloseEvent", "ErrorEvent", "File", "FileList", "FileReader", "Blob", "Event", "EventTarget", "HtmlInputElement", "HtmlElement", "Url"] }
+web-sys = { version = "0.3", features = ["Window", "Storage", "WebSocket", "MessageEvent", "CloseEvent", "ErrorEvent", "File", "FileList", "FileReader", "Blob", "Event", "EventTarget", "HtmlInputElement", "HtmlElement", "DomRect", "Url"] }
 console_error_panic_hook = "0.1"

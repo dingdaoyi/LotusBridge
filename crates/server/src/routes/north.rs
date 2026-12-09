@@ -311,8 +311,8 @@ pub async fn create_plugin(
     user: crate::auth::User,
     Body(req): Body<CreatePlugin>,
 ) -> ApiResult<Json> {
-    if !matches!(req.kind.as_str(), "protocol" | "sink") {
-        return Err(AppError::bad_request("kind 应为 protocol 或 sink"));
+    if req.kind != "protocol" {
+        return Err(AppError::bad_request("暂不支持北向脚本插件（kind=sink）：插件目前只能作为采集协议"));
     }
     if !req
         .name

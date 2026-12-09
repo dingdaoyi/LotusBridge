@@ -3,6 +3,7 @@ use crate::model::*;
 use crate::ui::*;
 use crate::{api::Api, ws, ws::Live};
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
 use leptos_router::{components::*, hooks::*, path, NavigateOptions};
 use serde::Deserialize;
@@ -142,7 +143,7 @@ fn DeviceCard(d: Device, devices: LocalResource<Result<Vec<Device>, crate::api::
 }
 
 #[component]
-fn GroupRow(g: Group, groups: LocalResource<Result<Vec<Group>, crate::api::ApiErr>>, editing: RwSignal<Option<Group>>, show_form: RwSignal<bool>) -> impl IntoView {
+fn GroupRow(g: Group, groups: LocalResource<Result<Vec<Group>, crate::api::ApiErr>>, editing: RwSignal<Option<Group>>, show_form: RwSignal<bool>, history: RwSignal<Option<HistTarget>>) -> impl IntoView {
     let g = RwSignal::new(g);
     let navigate = use_navigate();
     view! {
@@ -152,6 +153,7 @@ fn GroupRow(g: Group, groups: LocalResource<Result<Vec<Group>, crate::api::ApiEr
             <td>{move || g.get().interval_ms} " ms"</td>
             <td class="ops">
                 <button class="btn link" on:click=move |_| navigate(&format!("/groups/{}/points", g.get().id), NavigateOptions::default())>"点位列表"</button>
+                <button class="btn link" on:click=move |_| history.set(Some(HistTarget::Group(g.get())))>"数据"</button>
                 <button class="btn link" on:click=move |_| { editing.set(Some(g.get())); show_form.set(true); }>"编辑"</button>
                 <button class="btn link danger" on:click=move |_| {
                     let g = g.get();
@@ -172,7 +174,7 @@ pub struct LiveSample {
 }
 
 #[component]
-fn PointRow(p: Point, cols: Memo<Vec<PointCol>>, live: RwSignal<HashMap<i64, LiveSample>>, points: LocalResource<Result<Page<Point>, crate::api::ApiErr>>, editing: RwSignal<Option<Point>>, show_batch: RwSignal<bool>, writing: RwSignal<Option<Point>>, history: RwSignal<Option<Point>>) -> impl IntoView {
+fn PointRow(p: Point, cols: Memo<Vec<PointCol>>, live: RwSignal<HashMap<i64, LiveSample>>, points: LocalResource<Result<Page<Point>, crate::api::ApiErr>>, editing: RwSignal<Option<Point>>, show_batch: RwSignal<bool>, writing: RwSignal<Option<Point>>, history: RwSignal<Option<HistTarget>>) -> impl IntoView {
     let p = RwSignal::new(p);
     view! {
         <tr>
@@ -180,11 +182,12 @@ fn PointRow(p: Point, cols: Memo<Vec<PointCol>>, live: RwSignal<HashMap<i64, Liv
             <For each=move || cols.get() key=|c| c.key.clone() let:c>
                 <PointCell p key=c.key />
             </For>
-            <td><button class="btn link val" title="查看最近数据" on:click=move |_| history.set(Some(p.get()))><LiveCell point_id=move || p.with(|p| p.id) initial=p.with(|p| (p.value.clone(), p.error.clone())) live /></button></td>
+            <td><button class="btn link val" title="查看最近数据" on:click=move |_| history.set(Some(HistTarget::Point(p.get())))><LiveCell point_id=move || p.with(|p| p.id) initial=p.with(|p| (p.value.clone(), p.error.clone())) live /><span class="go">"查看趋势 ›"</span></button></td>
             <td class="ops">
                 <Show when=move || p.with(|p| p.rw != "r")>
                     <button class="btn link" on:click=move |_| writing.set(Some(p.get()))>"写入"</button>
                 </Show>
+                <button class="btn link" on:click=move |_| history.set(Some(HistTarget::Point(p.get())))>"数据"</button>
                 <button class="btn link" on:click=move |_| { editing.set(Some(p.get())); show_batch.set(true); }>"编辑"</button>
                 <button class="btn link danger" on:click=move |_| {
                     let p = p.get();
@@ -384,6 +387,7 @@ pub fn Groups() -> impl IntoView {
     let device = LocalResource::new(move || { let id = device_id.get(); async move { Api::get::<Device>(&format!("/devices/{id}")).await } });
     let groups = LocalResource::new(move || { let id = device_id.get(); async move { Api::get::<Vec<Group>>(&format!("/groups?deviceId={id}")).await } });
     let show_form = RwSignal::new(false);
+    let history = RwSignal::new(None::<HistTarget>);
     let editing = RwSignal::new(None::<Group>);
     let navigate = use_navigate();
     view! {
@@ -402,12 +406,13 @@ pub fn Groups() -> impl IntoView {
                     <thead><tr><th>"组名称"</th><th>"点位数"</th><th>"间隔"</th><th>"操作"</th></tr></thead>
                     <tbody>
                         <For each=move || groups.get().and_then(|r| r.ok()).unwrap_or_default() key=|g| g.id let:g>
-                            <GroupRow g groups editing show_form />
+                            <GroupRow g groups editing show_form history />
                         </For>
                     </tbody>
                 </table>
             </div>
             <GroupForm open=show_form editing device_id groups />
+            <HistoryDialog target=history />
         </div>
     }
 }
@@ -515,7 +520,7 @@ pub fn Points() -> impl IntoView {
     let show_batch = RwSignal::new(false);
     let editing = RwSignal::new(None::<Point>);
     let writing = RwSignal::new(None::<Point>);
-    let history = RwSignal::new(None::<Point>);
+    let history = RwSignal::new(None::<HistTarget>);
     let protocols = LocalResource::new(|| Api::get::<Vec<ProtocolMeta>>("/protocols"));
     let proto = Memo::new(move |_| {
         let name = device.get().map(|d| d.protocol).unwrap_or_default();
@@ -532,13 +537,14 @@ pub fn Points() -> impl IntoView {
             </div>
             <div class="toolbar">
                 <button class="btn primary" on:click=move |_| show_batch.set(true)>"＋ 新增"</button>
+                <button class="btn" on:click=move |_| history.set(group.get().map(HistTarget::Group))>"📈 数据趋势"</button>
                 <span class=move || ws_on.get().then_some("tag ok").unwrap_or("tag off") style="margin-left:auto">{move || if ws_on.get() { "实时" } else { "未连接" }}</span>
             </div>
             <table class="tbl">
                 <thead><tr>
                     <th>"点位名称"</th>
                     <For each=move || cols.get() key=|c| c.key.clone() let:c><th>{c.label.clone()}</th></For>
-                    <th>"当前值"</th><th>"操作"</th>
+                    <th>"当前值（点击看趋势）"</th><th>"操作"</th>
                 </tr></thead>
                 <tbody>
                     <For each=move || points.get().and_then(|r| r.ok()).map(|p| p.items).unwrap_or_default() key=|p| p.id let:p>
@@ -549,7 +555,7 @@ pub fn Points() -> impl IntoView {
             <Pagination total=move || points.get().and_then(|r| r.ok()).map(|p| p.total).unwrap_or(0) page size=50 />
             <PointsForm open=show_batch editing group_id points cols proto />
             <WriteDialog point=writing points />
-            <HistoryDialog point=history />
+            <HistoryDialog target=history />
         </div>
     }
 }
@@ -679,67 +685,211 @@ struct HistSample {
     error: Option<String>,
 }
 
-#[component]
-fn HistRow(s: HistSample) -> impl IntoView {
-    let (time, val) = (s.ts.get(11..19).unwrap_or(&s.ts).to_string(), match (&s.value, &s.error) {
+/// What the data dialog shows: one point, or every point of a group.
+#[derive(Clone, PartialEq)]
+pub enum HistTarget {
+    Point(Point),
+    Group(Group),
+}
+
+#[derive(Clone, PartialEq)]
+struct Series {
+    name: String,
+    unit: String,
+    color: &'static str,
+    samples: Vec<HistSample>,
+}
+
+const PALETTE: [&str; 6] = ["#22bec2", "#f5a623", "#9b6bff", "#4ed0f0", "#ff6b8a", "#8ee36b"];
+const CW: f64 = 900.0;
+const CH: f64 = 220.0;
+const PADL: f64 = 50.0;
+const PADR: f64 = 12.0;
+const PADT: f64 = 10.0;
+const PADB: f64 = 22.0;
+
+fn sample_text(s: &HistSample) -> String {
+    match (&s.value, &s.error) {
         (Some(v), _) => fmt_json(v),
         (None, Some(e)) => format!("✕ {e}"),
         _ => "—".into(),
-    });
-    view! { <tr><td class="mono">{time}</td><td class="mono">{val}</td></tr> }
+    }
 }
 
-/// Trend + recent samples of one point (in-memory ring, newest last).
+fn hhmmss(ts: &str) -> &str {
+    ts.get(11..19).unwrap_or(ts)
+}
+
+fn nums(samples: &[HistSample]) -> Vec<f64> {
+    samples.iter().filter_map(|s| s.value.as_ref().and_then(Json::as_f64)).collect()
+}
+
+fn fmt2(v: f64) -> String {
+    format!("{v:.2}")
+}
+
 #[component]
-fn HistoryDialog(point: RwSignal<Option<Point>>) -> impl IntoView {
+fn SeriesKpi(s: Series) -> impl IntoView {
+    let n = nums(&s.samples);
+    let (min, max) = n.iter().fold((0.0f64, 0.0f64), |(a, b), v| (a.min(*v), b.max(*v)));
+    let avg = if n.is_empty() { 0.0 } else { n.iter().sum::<f64>() / n.len() as f64 };
+    let latest = s.samples.iter().rev().find_map(|s| s.value.as_ref().map(fmt_json)).unwrap_or_else(|| "—".into());
+    let (name, unit, sub) = (s.name.clone(), s.unit.clone(), format!("最小 {} · 最大 {} · 平均 {}", fmt2(min), fmt2(max), fmt2(avg)));
+    view! {
+        <div class="kpi">
+            <div class="l">{name}{if unit.is_empty() { String::new() } else { format!(" ({unit})") }}</div>
+            <div class="n">{latest}</div>
+            <div class="sub">{sub}</div>
+        </div>
+    }
+}
+
+#[component]
+fn HistRow(time: String, cells: Vec<String>) -> impl IntoView {
+    view! { <tr><td class="mono">{time}</td><For each=move || cells.clone() key=|c| c.clone() let:c><td class="mono">{c}</td></For></tr> }
+}
+
+/// 「数据」弹窗：各点位统计 + 共享 Y 轴折线 + 悬停读数 + 时间×点位明细；打开期间每 5 秒刷新。
+#[component]
+pub fn HistoryDialog(target: RwSignal<Option<HistTarget>>) -> impl IntoView {
     let open = RwSignal::new(false);
-    let data = RwSignal::new(Vec::<HistSample>::new());
-    Effect::new(move |_| {
-        let Some(p) = point.get() else { return };
-        open.set(true);
-        data.set(vec![]);
+    let series = RwSignal::new(Vec::<Series>::new());
+    // index counted back from the newest sample
+    let hover = RwSignal::new(None::<usize>);
+    let load = move |t: HistTarget| {
         spawn_local(async move {
-            let v = Api::get::<Json>(&format!("/points/{}/history?limit=500", p.id)).await.ok().and_then(|j| serde_json::from_value::<Vec<HistSample>>(j["samples"].clone()).ok()).unwrap_or_default();
-            data.try_set(v);
+            let pts: Vec<Point> = match t {
+                HistTarget::Point(p) => vec![p],
+                HistTarget::Group(g) => Api::get::<Page<Point>>(&format!("/points?groupId={}&size=500", g.id)).await.map(|p| p.items).unwrap_or_default(),
+            };
+            let mut out = Vec::new();
+            for (i, p) in pts.into_iter().enumerate() {
+                let samples = Api::get::<Json>(&format!("/points/{}/history?limit=500", p.id)).await.ok().and_then(|j| serde_json::from_value::<Vec<HistSample>>(j["samples"].clone()).ok()).unwrap_or_default();
+                out.push(Series { name: p.name, unit: p.unit.unwrap_or_default(), color: PALETTE[i % PALETTE.len()], samples });
+            }
+            series.try_set(out);
         });
+    };
+    Effect::new(move |_| {
+        if let Some(t) = target.get() {
+            hover.set(None);
+            series.set(vec![]);
+            open.set(true);
+            load(t);
+        }
     });
-    let nums = Memo::new(move |_| data.with(|d| d.iter().filter_map(|s| s.value.as_ref().and_then(Json::as_f64)).collect::<Vec<_>>()));
-    let stats = Memo::new(move |_| {
-        let n = nums.get();
-        let (min, max) = n.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(*v), b.max(*v)));
-        let avg = if n.is_empty() { 0.0 } else { n.iter().sum::<f64>() / n.len() as f64 };
-        (n.len(), min, max, avg)
+    // keep the view live while it is open
+    spawn_local(async move {
+        loop {
+            gloo_timers::future::TimeoutFuture::new(5000).await;
+            let Some(t) = target.try_get().flatten() else { break };
+            if !open.try_get().unwrap_or(false) {
+                continue;
+            }
+            load(t);
+        }
     });
-    // 900×200 polyline; a single sample sits mid-height
-    let path = Memo::new(move |_| {
-        let n = nums.get();
-        let (len, min, max, _) = stats.get();
+    let title = Signal::derive(move || match target.get() {
+        Some(HistTarget::Group(g)) => format!("采集组数据 · {}", g.name),
+        Some(HistTarget::Point(p)) => format!("点位数据 · {}", p.name),
+        None => String::new(),
+    });
+    // shared y-range so the series are comparable
+    let scale = Memo::new(move |_| {
+        let all: Vec<f64> = series.with(|s| s.iter().flat_map(|s| nums(&s.samples)).collect());
+        let (min, max) = all.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(*v), b.max(*v)));
+        (min, max)
+    });
+    let max_len = Memo::new(move |_| series.with(|s| s.iter().map(|s| s.samples.len()).max().unwrap_or(0)));
+    // x is laid out by distance from the newest sample, so series of different ages line up on "now"
+    let x_at = move |back: usize| -> f64 {
+        let n = max_len.get();
+        if n <= 1 { PADL + (CW - PADL - PADR) / 2.0 } else { CW - PADR - (CW - PADL - PADR) * back as f64 / (n - 1) as f64 }
+    };
+    let paths = Memo::new(move |_| {
+        let (min, max) = scale.get();
         let span = (max - min).abs();
-        n.iter().enumerate().map(|(i, v)| {
-            let x = if len <= 1 { 450.0 } else { 900.0 * i as f64 / (len - 1) as f64 };
-            let y = if span < f64::EPSILON { 100.0 } else { 190.0 - 180.0 * (v - min) / span };
-            format!("{x:.1},{y:.1}")
-        }).collect::<Vec<_>>().join(" ")
+        series.with(|ss| {
+            ss.iter().map(|s| {
+                let n = s.samples.len();
+                let pts = s.samples.iter().enumerate().filter_map(|(i, s)| {
+                    let v = s.value.as_ref().and_then(Json::as_f64)?;
+                    let y = if span < f64::EPSILON { (PADT + CH - PADB) / 2.0 } else { CH - PADB - (CH - PADT - PADB) * (v - min) / span };
+                    Some(format!("{:.1},{:.1}", x_at(n - 1 - i), y))
+                }).collect::<Vec<_>>().join(" ");
+                (s.color, pts)
+            }).collect::<Vec<_>>()
+        })
     });
-    let title = Signal::derive(move || point.with(|p| p.as_ref().map(|p| format!("{} · 最近数据", p.name)).unwrap_or_default()));
-    let unit = move || point.with(|p| p.as_ref().and_then(|p| p.unit.clone())).unwrap_or_default();
-    let rows = Memo::new(move |_| data.with(|d| d.iter().rev().take(50).cloned().collect::<Vec<_>>()));
+    let on_move = move |e: leptos::ev::MouseEvent| {
+        let Some(svg) = e.current_target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) else { return };
+        let rect = svg.get_bounding_client_rect();
+        let xv = (e.client_x() as f64 - rect.left() as f64) * CW / rect.width().max(1.0);
+        let n = max_len.get();
+        if n == 0 { return; }
+        let step = if n <= 1 { 1.0 } else { (CW - PADL - PADR) / (n - 1) as f64 };
+        hover.set(Some(((CW - PADR - xv) / step).round().clamp(0.0, (n - 1) as f64) as usize));
+    };
+    let readout = Memo::new(move |_| {
+        let back = hover.get()?;
+        let ss = series.get();
+        let time = ss.iter().filter_map(|s| s.samples.get(s.samples.len().checked_sub(1 + back)?)).next().map(|s| hhmmss(&s.ts).to_string())?;
+        let cells = ss.iter().map(|s| format!("{} {}", s.samples.get(s.samples.len().saturating_sub(1 + back)).map(sample_text).unwrap_or_else(|| "—".into()), s.unit)).collect::<Vec<_>>();
+        Some((time, cells))
+    });
+    let rows = Memo::new(move |_| {
+        let ss = series.get();
+        let n = ss.iter().map(|s| s.samples.len()).max().unwrap_or(0);
+        (0..n.min(50)).map(|back| {
+            let time = ss.iter().filter_map(|s| s.samples.get(s.samples.len().checked_sub(1 + back)?)).next().map(|s| hhmmss(&s.ts).to_string()).unwrap_or_default();
+            let cells = ss.iter().map(|s| s.samples.get(s.samples.len().saturating_sub(1 + back)).map(sample_text).unwrap_or_else(|| "—".into())).collect();
+            (time, cells)
+        }).collect::<Vec<_>>()
+    });
+    let first_ts = Memo::new(move |_| series.with(|ss| ss.iter().filter_map(|s| s.samples.first()).map(|s| hhmmss(&s.ts).to_string()).next()).unwrap_or_default());
+    let last_ts = Memo::new(move |_| series.with(|ss| ss.iter().filter_map(|s| s.samples.last()).map(|s| hhmmss(&s.ts).to_string()).next()).unwrap_or_default());
+    let (xl, x0, x1, ybase, ytop, ymid) = (PADL - 6.0, PADL, CW - PADR, CH - PADB, PADT, (PADT + CH - PADB) / 2.0);
     view! {
         <Dialog open title size="lg">
-            <div class="muted" style="margin-bottom:8px">
-                {move || { let (n, min, max, avg) = stats.get(); format!("共 {} 条 · 最小 {:.2} · 最大 {:.2} · 平均 {:.2} {}", n, min, max, avg, unit()) }}
+            <div class="hist-kpis">
+                <For each=move || series.get() key=|s| s.name.clone() let:s><SeriesKpi s /></For>
             </div>
-            <svg viewBox="0 0 900 200" width="100%" height="200" style="display:block">
-                <polyline points=move || path.get() fill="none" stroke="var(--primary)" stroke-width="2" />
+            <div class="hist-legend">
+                <For each=move || series.get() key=|s| s.name.clone() let:s>
+                    <span><i style=format!("background:{}", s.color) />{s.name.clone()}{if s.unit.is_empty() { String::new() } else { format!(" ({})", s.unit) }}</span>
+                </For>
+            </div>
+            <svg class="hist-chart" viewBox=format!("0 0 {CW} {CH}") on:mousemove=on_move on:mouseleave=move |_| hover.set(None)>
+                <text x=xl y=ytop + 4.0 text-anchor="end">{move || fmt2(scale.get().1)}</text>
+                <text x=xl y=ymid + 4.0 text-anchor="end">{move || fmt2((scale.get().0 + scale.get().1) / 2.0)}</text>
+                <text x=xl y=ybase text-anchor="end">{move || fmt2(scale.get().0)}</text>
+                <line x1=x0 x2=x1 y1=ybase y2=ybase stroke="#31444e" />
+                <For each=move || paths.get() key=|p| p.0 let:p>
+                    <polyline points=p.1 fill="none" stroke=p.0 stroke-width="2" />
+                </For>
+                <Show when=move || hover.get().is_some()>
+                    <line x1=move || x_at(hover.get().unwrap_or(0)) x2=move || x_at(hover.get().unwrap_or(0)) y1=ytop y2=ybase stroke="#475f78" stroke-dasharray="4 4" />
+                </Show>
+                <text x=x0 y=CH - 6.0>{first_ts}</text>
+                <text x=x1 y=CH - 6.0 text-anchor="end">{last_ts}</text>
             </svg>
-            <table class="tbl" style="margin-top:12px">
-                <thead><tr><th>"时间"</th><th>"值"</th></tr></thead>
-                <tbody>
-                    <For each=move || rows.get() key=|s| s.ts.clone() let:s>
-                        <HistRow s />
-                    </For>
-                </tbody>
-            </table>
+            <div class="hist-readout">
+                {move || match readout.get() {
+                    Some((t, cells)) => format!("{t}  {}", cells.join("   ")),
+                    None => "移到图上查看某一时刻的值".to_string(),
+                }}
+            </div>
+            <div class="hist-tbl">
+                <table class="tbl">
+                    <thead><tr>
+                        <th>"时间"</th>
+                        <For each=move || series.get() key=|s| s.name.clone() let:s><th>{s.name.clone()}</th></For>
+                    </tr></thead>
+                    <tbody>
+                        <For each=move || rows.get() key=|r| r.0.clone() let:r><HistRow time=r.0 cells=r.1 /></For>
+                    </tbody>
+                </table>
+            </div>
         </Dialog>
     }
 }
