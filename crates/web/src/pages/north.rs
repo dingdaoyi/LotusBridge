@@ -40,7 +40,7 @@ pub fn Sinks() -> impl IntoView {
             </div>
             <div class="cards">
                 <For each=move || list.get() key=|s| s.id let:s>
-                    <SinkCard s sinks groups editing show_form />
+                    <SinkCard s sinks groups plugins editing show_form />
                 </For>
             </div>
             <Show when=move || sinks.get().and_then(|r| r.ok()).map_or(false, |v| v.is_empty())>
@@ -53,10 +53,17 @@ pub fn Sinks() -> impl IntoView {
 }
 
 #[component]
-fn SinkCard(s: Sink, sinks: LocalResource<Result<Vec<Sink>, crate::api::ApiErr>>, groups: LocalResource<Result<Vec<Group>, crate::api::ApiErr>>, editing: RwSignal<Option<Sink>>, show_form: RwSignal<bool>) -> impl IntoView {
+fn SinkCard(s: Sink, sinks: LocalResource<Result<Vec<Sink>, crate::api::ApiErr>>, groups: LocalResource<Result<Vec<Group>, crate::api::ApiErr>>, plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>, editing: RwSignal<Option<Sink>>, show_form: RwSignal<bool>) -> impl IntoView {
     let s = RwSignal::new(s);
     let bound = Memo::new(move |_| groups.get().and_then(|r| r.ok()).unwrap_or_default().into_iter().filter(|g| s.get().group_ids.contains(&g.id)).map(|g| g.name).collect::<Vec<_>>());
-    let kind_label = Memo::new(move |_| match s.get().kind.as_str() { "mqtt" => "MQTT", "xiaozhiyun" => "消智云", "http" => "HTTP", "plugin" => "脚本插件", other => other }.to_string());
+    let kind_label = Memo::new(move |_| {
+        let k = s.get().kind;
+        if k == "plugin" {
+            let id = s.with(|s| s.config["pluginId"].as_i64());
+            return plugins.get().and_then(|r| r.ok()).and_then(|l| l.into_iter().find(|p| Some(p.id) == id)).map(|p| format!("插件 · {}", p.name)).unwrap_or_else(|| "插件".into());
+        }
+        match k.as_str() { "mqtt" => "MQTT", "xiaozhiyun" => "消智云", "http" => "HTTP", other => other }.to_string()
+    });
     let toggle = move |_| {
         let s = s.get();
         spawn_local(async move {
@@ -203,7 +210,7 @@ fn SinkForm(open: RwSignal<bool>, editing: RwSignal<Option<Sink>>, sinks: LocalR
                 }
                 None => {
                     name.set(String::new());
-                    kind.set(String::new());
+                    kind.set("http".into());
                     config.set(json!({}));
                     enabled.set(true);
                     bound.set(Vec::new());
@@ -221,7 +228,7 @@ fn SinkForm(open: RwSignal<bool>, editing: RwSignal<Option<Sink>>, sinks: LocalR
     let schema = Memo::new(move |_| {
         let k = kind.get();
         if k == "plugin" {
-            return json!({"type":"object","required":["pluginId"],"properties":{"pluginId":{"type":"integer","title":"插件","ui:widget":"plugin"}}});
+            return json!({});
         }
         kinds.get().and_then(|r| r.ok()).and_then(|l| l.into_iter().find(|x| x.kind == k)).map(|x| x.schema).unwrap_or(json!({}))
     });
@@ -275,30 +282,28 @@ fn SinkForm(open: RwSignal<bool>, editing: RwSignal<Option<Sink>>, sinks: LocalR
                     <div class="form-grid">
                         <Field label="名称" required=true><TextInput value=name placeholder="如 推送到云平台" /></Field>
                         <Field label="类型" required=true>
-                            <select class="select" prop:value=move || kind.get() on:change=move |e| kind.set(event_target_value(&e))>
-                                <option value="">"请选择"</option>
-                                <For each=move || kinds.get().and_then(|r| r.ok()).unwrap_or_default() key=|k| k.kind.clone() let:k>
-                                    <option value=k.kind.clone()>{k.label}</option>
-                                </For>
-                                <option value="plugin">"已安装的北向插件"</option>
+                            <select class="select" prop:value=move || match kind.get().as_str() { "plugin" => format!("plugin:{}", config.get()["pluginId"]), k => k.to_string() } on:change=move |e| {
+                                let v = event_target_value(&e);
+                                match v.strip_prefix("plugin:") {
+                                    Some(id) => { kind.set("plugin".into()); config.set(json!({ "pluginId": id.parse::<i64>().unwrap_or(0) })); }
+                                    None => kind.set(v),
+                                }
+                            }>
+                                <option value="http">"HTTP"</option>
+                                <option value="mqtt">"MQTT"</option>
+                                <optgroup label="插件">
+                                    <For each=move || plugins.get().and_then(|r| r.ok()).unwrap_or_default() key=|p| p.id let:p>
+                                        <option value=format!("plugin:{}", p.id)>{move || format!("{} {}", p.name, p.manifest.get("label").and_then(Json::as_str).unwrap_or(""))}</option>
+                                    </For>
+                                    <Show when=move || plugins.get().and_then(|r| r.ok()).map(|l| l.is_empty()).unwrap_or(true)>
+                                        <option disabled=true value="">"暂无北向插件，去「插件中心」安装"</option>
+                                    </Show>
+                                </optgroup>
+                                <option value="exec">"脚本命令…"</option>
                             </select>
                         </Field>
                     </div>
-                    <Show when=move || kind.get() == "plugin" fallback=move || view! { <SchemaForm schema=move || schema.get() value=config /> }>
-                        <div class="form-grid">
-                            <Field label="插件" required=true>
-                                <select class="select" on:change=move |e| {
-                                    let v = event_target_value(&e);
-                                    config.update(|c| c["pluginId"] = v.parse::<i64>().map(|n| json!(n)).unwrap_or(Json::Null));
-                                }>
-                                    <option value="">"请选择"</option>
-                                    <For each=move || plugins.get().and_then(|r| r.ok()).unwrap_or_default() key=|p| p.id let:p>
-                                        <option value=p.id.to_string()>{p.name}</option>
-                                    </For>
-                                </select>
-                            </Field>
-                        </div>
-                    </Show>
+                    <SchemaForm schema=move || schema.get() value=config />
                     <div class="mt8"><label class="radio-row"><input type="checkbox" prop:checked=move || enabled.get() on:change=move |e| enabled.set(event_target_checked(&e)) />"启用"</label></div>
                     {move || err.get().map(|e| view! { <div class="err mt8">{e}</div> })}
                 </div>
