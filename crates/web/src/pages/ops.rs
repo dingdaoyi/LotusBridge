@@ -103,7 +103,7 @@ fn AlarmList(list: LocalResource<Result<Json, crate::api::ApiErr>>, page: RwSign
                     <table class="tbl">
                         <thead><tr><th>"级别"</th><th>"时间"</th><th>"设备"</th><th>"采集组"</th><th>"点位"</th><th>"值"</th><th>"消息"</th><th>"状态"</th><th>"操作"</th></tr></thead>
                         <tbody>
-                            <For each=move || p.items.clone() key=|a| a.id let:a>
+                            <For each=move || p.items.clone() key=|a| row_key(a.id, a) let:a>
                                 <AlarmRow a list />
                             </For>
                         </tbody>
@@ -126,7 +126,7 @@ fn RulesList(points: LocalResource<Result<Page<Point>, crate::api::ApiErr>>, dev
             <table class="tbl">
                 <thead><tr><th>"级别"</th><th>"设备"</th><th>"采集组"</th><th>"点位"</th><th>"条件"</th><th>"持续"</th><th>"状态"</th><th>"操作"</th></tr></thead>
                 <tbody>
-                    <For each=move || rules.get().and_then(|r| r.ok()).unwrap_or_default() key=|r| r.id let:r>
+                    <For each=move || rules.get().and_then(|r| r.ok()).unwrap_or_default() key=|r| row_key(r.id, r) let:r>
                         <RuleRow r rules />
                     </For>
                 </tbody>

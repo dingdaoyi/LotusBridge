@@ -39,7 +39,7 @@ pub fn Sinks() -> impl IntoView {
                 <button class="btn primary" on:click=move |_| { editing.set(None); show_form.set(true); }>"＋ 新增"</button>
             </div>
             <div class="cards">
-                <For each=move || list.get() key=|s| s.id let:s>
+                <For each=move || list.get() key=|s| row_key(s.id, s) let:s>
                     <SinkCard s sinks groups plugins editing show_form />
                 </For>
             </div>
@@ -220,8 +220,10 @@ fn SinkForm(open: RwSignal<bool>, editing: RwSignal<Option<Sink>>, sinks: LocalR
         }
     });
     Effect::new(move |_| {
-        let _ = kind.get();
-        if open.get() && editing.with(|e| e.as_ref().map_or(true, |s| s.kind != kind.get())) {
+        let k = kind.get();
+        // the type dropdown sets `pluginId` together with the kind; don't wipe it right after
+        let picked_plugin = k == "plugin" && config.with(|c| c.get("pluginId").is_some());
+        if !picked_plugin && open.get() && editing.with(|e| e.as_ref().map_or(true, |s| s.kind != k)) {
             config.set(json!({}));
         }
     });
@@ -539,7 +541,7 @@ fn InstalledList(plugins: LocalResource<Result<Vec<Plugin>, crate::api::ApiErr>>
             <div class="muted" style="margin:-6px 0 8px">"内置协议随网关发布、不可删除；采集插件到「向南链接 → 新增」选用，北向插件到「向北应用 → 新增」选用"</div>
             <div class="cards">
                 <For each=move || builtin.get() key=|p| p.name.clone() let:p><ProtocolCard p /></For>
-                <For each=move || installed.get() key=|p| p.id let:p><PluginCard p plugins protocols /></For>
+                <For each=move || installed.get() key=|p| row_key(p.id, p) let:p><PluginCard p plugins protocols /></For>
             </div>
         </>
     }

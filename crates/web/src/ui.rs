@@ -21,6 +21,12 @@ pub fn toast(level: &'static str, msg: &str) {
     });
 }
 
+/// `For` key for list rows: `id` plus the row's content, so a refetched/edited row is rebuilt
+/// instead of keeping its stale `RwSignal::new(item)` copy.
+pub fn row_key<T: serde::Serialize>(id: i64, item: &T) -> String {
+    format!("{id}:{}", serde_json::to_string(item).unwrap_or_default())
+}
+
 /// Reactive globals must be owned by a long-lived Owner, not by whichever component touches
 /// them first: component-owned signals are disposed when that component unmounts.
 pub fn global<T: 'static>(make: impl FnOnce() -> T) -> T {

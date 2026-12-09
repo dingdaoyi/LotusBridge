@@ -52,7 +52,7 @@ pub fn Devices() -> impl IntoView {
                 <button class="btn primary" on:click=move |_| { editing.set(None); show_form.set(true); }>"＋ 新增"</button>
             </div>
             <div class="cards">
-                <For each=move || list.get() key=|d| d.id let:d>
+                <For each=move || list.get() key=|d| row_key(d.id, d) let:d>
                     <DeviceCard d devices status editing show_form />
                 </For>
             </div>
@@ -404,7 +404,7 @@ pub fn Groups() -> impl IntoView {
                 <table class="tbl">
                     <thead><tr><th>"组名称"</th><th>"点位数"</th><th>"间隔"</th><th>"操作"</th></tr></thead>
                     <tbody>
-                        <For each=move || groups.get().and_then(|r| r.ok()).unwrap_or_default() key=|g| g.id let:g>
+                        <For each=move || groups.get().and_then(|r| r.ok()).unwrap_or_default() key=|g| row_key(g.id, g) let:g>
                             <GroupRow g groups editing show_form history />
                         </For>
                     </tbody>
@@ -546,7 +546,7 @@ pub fn Points() -> impl IntoView {
                     <th>"当前值（点击看趋势）"</th><th>"操作"</th>
                 </tr></thead>
                 <tbody>
-                    <For each=move || points.get().and_then(|r| r.ok()).map(|p| p.items).unwrap_or_default() key=|p| p.id let:p>
+                    <For each=move || points.get().and_then(|r| r.ok()).map(|p| p.items).unwrap_or_default() key=|p| row_key(p.id, p) let:p>
                         <PointRow p cols live points editing show_batch writing history />
                     </For>
                 </tbody>

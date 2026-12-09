@@ -18,13 +18,6 @@ impl std::fmt::Display for ApiErr {
     }
 }
 
-#[derive(serde::Deserialize)]
-struct R<T> {
-    code: i64,
-    msg: String,
-    data: Option<T>,
-}
-
 static TOKEN: OnceLock<RwSignal<Option<String>>> = OnceLock::new();
 
 /// JWT persisted in localStorage("lotus_token").
@@ -72,8 +65,13 @@ async fn call<T: DeserializeOwned>(method: &str, path: &str, body: Option<Json>)
         let _ = window().location().set_href("/login");
         return Err(ApiErr { status, msg: "未登录或登录已过期".into() });
     }
-    let r: R<T> = serde_json::from_str(&text).map_err(|_| ApiErr { status, msg: text.chars().take(200).collect() })?;
-    r.data.ok_or(ApiErr { status: if r.code == 0 { status } else { r.code as u16 }, msg: r.msg })
+    let v: Json = serde_json::from_str(&text).map_err(|_| ApiErr { status, msg: text.chars().take(200).collect() })?;
+    let code = v["code"].as_i64().unwrap_or(status as i64);
+    if code != 200 {
+        return Err(ApiErr { status: if code == 0 { status } else { code as u16 }, msg: v["msg"].as_str().unwrap_or_default().to_string() });
+    }
+    // `data: null` is a valid success (e.g. DELETE): for `T = Json` it deserializes to `Json::Null`
+    serde_json::from_value(v["data"].clone()).map_err(|e| ApiErr { status, msg: format!("响应解析失败: {e}") })
 }
 
 fn js_err(e: &wasm_bindgen::JsValue) -> String {
