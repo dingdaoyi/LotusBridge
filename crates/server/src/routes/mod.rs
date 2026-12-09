@@ -14,6 +14,7 @@ use axum::{middleware::from_extractor_with_state, Router};
 pub fn router(state: AppState) -> Router {
     let public: Router<AppState> = Router::new()
         .route("/auth/login", post(crate::auth::login))
+        .route("/auth/password", put(crate::auth::change_password))
         .route(
             "/health",
             get(|| async {

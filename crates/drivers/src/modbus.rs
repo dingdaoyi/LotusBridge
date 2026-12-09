@@ -524,13 +524,13 @@ mod tests {
             pt(4, "3!10", "u16"),
             pt(5, "3!40", "u16"),
         ];
-        let plan = plan(&pts).unwrap();
-        assert_eq!(plan.len(), 3);
+        let chunks = plan(&pts).unwrap();
+        assert_eq!(chunks.len(), 3);
         let ids = |c: &Vec<Item>| c.iter().map(|i| i.p.id).collect::<Vec<_>>();
-        assert_eq!(plan[0].0, 3);
-        assert_eq!(ids(&plan[0].1), vec![1, 2, 3], "contiguous 0..4 coalesced");
-        assert_eq!(ids(&plan[1].1), vec![4]);
-        assert_eq!(ids(&plan[2].1), vec![5]);
+        assert_eq!(chunks[0].0, 3);
+        assert_eq!(ids(&chunks[0].1), vec![1, 2, 3], "contiguous 0..4 coalesced");
+        assert_eq!(ids(&chunks[1].1), vec![4]);
+        assert_eq!(ids(&chunks[2].1), vec![5]);
         // a 2-register gap is tolerated and merged
         let pts = vec![pt(1, "3!0", "u16"), pt(2, "3!5", "u16")];
         assert_eq!(plan(&pts).unwrap().len(), 1);
@@ -539,10 +539,10 @@ mod tests {
     #[test]
     fn coils_and_registers_separate() {
         let pts = vec![pt(1, "0!0", "bool"), pt(2, "3!0", "u16")];
-        let plan = plan(&pts).unwrap();
-        assert_eq!(plan.len(), 2);
+        let chunks = plan(&pts).unwrap();
+        assert_eq!(chunks.len(), 2);
         assert_eq!(
-            plan.iter().map(|(fc, _)| *fc).collect::<Vec<_>>(),
+            chunks.iter().map(|(fc, _)| *fc).collect::<Vec<_>>(),
             vec![0, 3]
         );
     }

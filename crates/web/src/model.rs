@@ -219,6 +219,18 @@ pub struct SystemInfo {
     pub db_size: i64,
     pub counts: BTreeMap<String, i64>,
     pub protocols: Vec<String>,
+    #[serde(default)]
+    pub db_path: String,
+    #[serde(default)]
+    pub port: u16,
+    #[serde(default)]
+    pub plugin_center_url: String,
+    #[serde(default)]
+    pub history_cap_per_point: usize,
+    #[serde(default)]
+    pub alarm_retention_days: i64,
+    #[serde(default)]
+    pub default_password: bool,
 }
 
 /// Display a JSON scalar the way a human expects (`1` not `1.0`, strings bare).

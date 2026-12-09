@@ -432,16 +432,36 @@ fn http_get(url: &str) -> Result<String, AppError> {
     resp.body_mut().read_to_string().map_err(|e| AppError::bad_request(format!("读取 {url} 失败: {e}")))
 }
 
+/// The `pluginCenterUrl` setting overrides the config file; empty disables the center.
+pub async fn center_url(app: &AppState) -> String {
+    sqlx::query_scalar::<_, String>("SELECT value FROM setting WHERE key = 'pluginCenterUrl'")
+        .fetch_optional(&app.db)
+        .await
+        .ok()
+        .flatten()
+        .filter(|u| !u.trim().is_empty())
+        .unwrap_or_else(|| app.cfg.plugin_center_url.clone())
+}
+
+pub fn invalidate_center_cache() {
+    if let Some(cache) = CENTER_CACHE.get() {
+        if let Ok(mut g) = cache.lock() {
+            g.0 = std::time::Instant::now() - std::time::Duration::from_secs(3600);
+        }
+    }
+}
+
+static CENTER_CACHE: std::sync::OnceLock<std::sync::Mutex<(std::time::Instant, Vec<CenterPlugin>)>> = std::sync::OnceLock::new();
+
 /// Index cached for 5 min; `installed` is computed per request.
 async fn center_index(app: &AppState) -> Result<Vec<CenterPlugin>, AppError> {
-    static CACHE: std::sync::OnceLock<std::sync::Mutex<(std::time::Instant, Vec<CenterPlugin>)>> = std::sync::OnceLock::new();
-    let cache = CACHE.get_or_init(|| std::sync::Mutex::new((std::time::Instant::now() - std::time::Duration::from_secs(3600), vec![])));
+    let cache = CENTER_CACHE.get_or_init(|| std::sync::Mutex::new((std::time::Instant::now() - std::time::Duration::from_secs(3600), vec![])));
     let mut list = {
         let g = cache.lock().map_err(|_| AppError::internal("插件中心缓存锁"))?;
         if g.0.elapsed() < std::time::Duration::from_secs(300) { g.1.clone() } else { vec![] }
     };
     if list.is_empty() {
-        let url = app.cfg.plugin_center_url.clone();
+        let url = center_url(app).await;
         if url.trim().is_empty() {
             return Ok(vec![]);
         }
@@ -475,7 +495,8 @@ pub async fn install_from_center(State(app): State<AppState>, user: crate::auth:
     if entry.is_empty() || entry.contains("..") || entry.contains("://") {
         return Err(AppError::bad_request("插件入口文件不合法"));
     }
-    let base = app.cfg.plugin_center_url.trim().trim_end_matches("index.json").trim_end_matches('/');
+    let url = center_url(&app).await;
+    let base = url.trim().trim_end_matches("index.json").trim_end_matches('/');
     let url = format!("{base}/{entry}");
     let content = tokio::task::spawn_blocking(move || http_get(&url)).await.map_err(AppError::internal)??;
     let fname = format!("{}.{}", p.name, if entry.ends_with(".sh") { "sh" } else { "py" });

@@ -25,7 +25,7 @@ pub async fn login(
     State(app): State<AppState>,
     Json(req): Json<LoginReq>,
 ) -> ApiResult<serde_json::Value> {
-    if req.username != app.cfg.auth.username || req.password != app.cfg.auth.password {
+    if req.username != app.cfg.auth.username || !verify_password(&app, &req.password).await {
         return Err(AppError::new(
             axum::http::StatusCode::UNAUTHORIZED,
             "用户名或密码错误",
@@ -42,6 +42,66 @@ pub async fn login(
     Ok(R::ok(
         serde_json::json!({ "token": token, "expiresIn": app.cfg.auth.expire_minutes * 60 }),
     ))
+}
+
+/// Password stored as `<salt>$<sha256(salt + password)>` in `setting._passwordHash`; until the
+/// operator changes it, the password from the config file applies (which may be the default).
+async fn stored_hash(app: &AppState) -> Option<String> {
+    sqlx::query_scalar("SELECT value FROM setting WHERE key = '_passwordHash'")
+        .fetch_optional(&app.db)
+        .await
+        .ok()
+        .flatten()
+}
+
+fn hash(salt: &str, password: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(salt.as_bytes());
+    h.update(password.as_bytes());
+    format!("{:x}", h.finalize())
+}
+
+pub async fn verify_password(app: &AppState, password: &str) -> bool {
+    match stored_hash(app).await {
+        Some(stored) => stored
+            .split_once('$')
+            .is_some_and(|(salt, digest)| constant_time_eq(&hash(salt, password), digest)),
+        None => app.cfg.auth.password == password,
+    }
+}
+
+/// Fixed-time comparison so a wrong guess does not leak how much of it was right.
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+#[derive(serde::Deserialize)]
+pub struct ChangePassword {
+    #[serde(rename = "oldPassword")]
+    pub old_password: String,
+    #[serde(rename = "newPassword")]
+    pub new_password: String,
+}
+
+pub async fn change_password(
+    State(app): State<AppState>,
+    _user: User,
+    Json(req): Json<ChangePassword>,
+) -> ApiResult<serde_json::Value> {
+    if !verify_password(&app, &req.old_password).await {
+        return Err(AppError::new(axum::http::StatusCode::UNAUTHORIZED, "旧密码不正确"));
+    }
+    if req.new_password.chars().count() < 6 {
+        return Err(AppError::bad_request("新密码至少 6 位"));
+    }
+    let salt = uuid::Uuid::new_v4().simple().to_string();
+    let value = format!("{salt}${}", hash(&salt, &req.new_password));
+    sqlx::query("INSERT INTO setting (key, value) VALUES ('_passwordHash', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        .bind(value)
+        .execute(&app.db)
+        .await?;
+    Ok(R::ok(serde_json::json!({})))
 }
 
 /// Authenticated user. Accepts `Authorization: Bearer <jwt>` or `?token=` (for WebSocket).

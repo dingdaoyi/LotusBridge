@@ -296,24 +296,26 @@ pub fn System() -> impl IntoView {
             {move || match tab.get().as_str() {
                 "data" => view! { <DataTab info settings /> }.into_any(),
                 "about" => view! { <AboutTab info /> }.into_any(),
-                _ => view! { <BasicTab settings /> }.into_any(),
+                _ => view! { <BasicTab settings info /> }.into_any(),
             }}
         </div>
     }
 }
 
 #[component]
-fn BasicTab(settings: LocalResource<Result<BTreeMap<String, String>, crate::api::ApiErr>>) -> impl IntoView {
+fn BasicTab(settings: LocalResource<Result<BTreeMap<String, String>, crate::api::ApiErr>>, info: LocalResource<Result<SystemInfo, crate::api::ApiErr>>) -> impl IntoView {
     let site_title = RwSignal::new(String::new());
     let log_level = RwSignal::new("info".to_string());
+    let center_url = RwSignal::new(String::new());
     Effect::new(move |_| {
         if let Some(Ok(s)) = settings.get() {
             site_title.set(s.get("siteTitle").cloned().unwrap_or_default());
             log_level.set(s.get("logLevel").cloned().unwrap_or_else(|| "info".into()));
+            center_url.set(s.get("pluginCenterUrl").cloned().unwrap_or_default());
         }
     });
     let save = move |_| {
-        let v = json!({"siteTitle": site_title.get(), "logLevel": log_level.get()});
+        let v = json!({"siteTitle": site_title.get(), "logLevel": log_level.get(), "pluginCenterUrl": center_url.get()});
         spawn_local(async move {
             match Api::put_json::<Json>("/settings", v).await {
                 Ok(_) => toast("ok", "已保存"),
@@ -330,10 +332,44 @@ fn BasicTab(settings: LocalResource<Result<BTreeMap<String, String>, crate::api:
                         <option value="debug">"debug"</option><option value="info">"info"</option><option value="warn">"warn"</option><option value="error">"error"</option>
                     </select>
                 </Field>
+                <div class="span2"><Field label="插件中心地址" help="留空用默认地址；内网可填镜像的 index.json 地址"><TextInput value=center_url placeholder="https://raw.githubusercontent.com/dingdaoyi/lotus-plugins/main/index.json" /></Field></div>
             </div>
             <div class="mt16"><button class="btn primary" on:click=save>"保存"</button></div>
-            <div class="muted mt16">"认证（用户名 / 密码 / 过期时间）在 lotus.toml 的 [auth] 或环境变量 LOTUS_AUTH__* 中配置，改后重启生效。"</div>
+            <PasswordForm info />
+            <div class="muted mt16">"用户名与登录过期时间在 lotus.toml 的 [auth] 或环境变量 LOTUS_AUTH__* 中配置，改后重启生效；密码在此修改，立即生效。"</div>
         </div>
+    }
+}
+
+#[component]
+fn PasswordForm(info: LocalResource<Result<SystemInfo, crate::api::ApiErr>>) -> impl IntoView {
+    let old = RwSignal::new(String::new());
+    let new = RwSignal::new(String::new());
+    let again = RwSignal::new(String::new());
+    let save = move |_| {
+        if new.get() != again.get() {
+            toast("err", "两次输入的新密码不一致");
+            return;
+        }
+        let (o, n) = (old.get(), new.get());
+        spawn_local(async move {
+            match Api::put_json::<Json>("/auth/password", json!({"oldPassword": o, "newPassword": n})).await {
+                Ok(_) => { toast("ok", "密码已修改"); old.set(String::new()); new.set(String::new()); again.set(String::new()); info.refetch(); }
+                Err(e) => toast("err", &e.msg),
+            }
+        });
+    };
+    view! {
+        <h4 class="mt16">"修改密码"</h4>
+        <Show when=move || info.get().and_then(|r| r.ok()).map(|i| i.default_password).unwrap_or(false)>
+            <div class="err" style="margin-bottom:8px">"仍在使用默认密码 admin / admin，请立即修改"</div>
+        </Show>
+        <div class="form-grid">
+            <Field label="旧密码" required=true><TextInput value=old r#type="password" /></Field>
+            <Field label="新密码" required=true help="至少 6 位"><TextInput value=new r#type="password" /></Field>
+            <Field label="确认新密码" required=true><TextInput value=again r#type="password" /></Field>
+        </div>
+        <div class="mt8"><button class="btn" on:click=save>"修改密码"</button></div>
     }
 }
 
@@ -410,6 +446,11 @@ fn AboutTab(info: LocalResource<Result<SystemInfo, crate::api::ApiErr>>) -> impl
             <span class="k">"平台"</span><span class="v">{move || info.get().and_then(|r| r.ok()).map(|i| format!("{} / {}", i.os, i.arch)).unwrap_or_default()}</span>
             <span class="k">"运行时长"</span><span class="v">{move || info.get().and_then(|r| r.ok()).map(|i| fmt_dur(i.uptime_sec)).unwrap_or_default()}</span>
             <span class="k">"已注册协议"</span><span class="v">{move || info.get().and_then(|r| r.ok()).map(|i| i.protocols.join(", ")).unwrap_or_default()}</span>
+            <span class="k">"监听端口"</span><span class="v">{move || info.get().and_then(|r| r.ok()).map(|i| i.port.to_string()).unwrap_or_default()}</span>
+            <span class="k">"数据库"</span><span class="v mono">{move || info.get().and_then(|r| r.ok()).map(|i| format!("{} ({} KB)", i.db_path, i.db_size / 1024)).unwrap_or_default()}</span>
+            <span class="k">"插件中心"</span><span class="v mono" style="word-break:break-all">{move || info.get().and_then(|r| r.ok()).map(|i| i.plugin_center_url).unwrap_or_default()}</span>
+            <span class="k">"点位历史"</span><span class="v">{move || info.get().and_then(|r| r.ok()).map(|i| format!("每点位内存保留 {} 条，重启清零", i.history_cap_per_point)).unwrap_or_default()}</span>
+            <span class="k">"告警保留"</span><span class="v">{move || info.get().and_then(|r| r.ok()).map(|i| format!("{} 天", i.alarm_retention_days)).unwrap_or_default()}</span>
             <span class="k">"项目"</span><span class="v"><a href="https://github.com/dingdaoyi/LotusBridge" target="_blank" style="color:var(--primary)">"github.com/dingdaoyi/LotusBridge"</a></span>
         </div>
     }

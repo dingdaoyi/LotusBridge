@@ -37,6 +37,9 @@ pub async fn put_settings(
     Body(body): Body<Map<String, Json>>,
 ) -> ApiResult<serde_json::Value> {
     for (k, v) in &body {
+        if *k == "pluginCenterUrl" {
+            crate::routes::north::invalidate_center_cache();
+        }
         let val = match v {
             Json::String(s) => s.clone(),
             other => other.to_string(),
@@ -49,6 +52,22 @@ pub async fn put_settings(
     }
     app.engine.bump();
     Ok(ok())
+}
+
+/// Alarms older than this are deleted so a long-running box does not grow without bound.
+pub const ALARM_RETENTION_DAYS: i64 = 90;
+
+/// Hourly retention sweep for the alarm table.
+pub async fn prune_alarms(db: sqlx::SqlitePool) {
+    loop {
+        let cutoff = (chrono::Utc::now() - chrono::Duration::days(ALARM_RETENTION_DAYS)).to_rfc3339();
+        match sqlx::query("DELETE FROM alarm WHERE triggered_at < ?").bind(&cutoff).execute(&db).await {
+            Ok(r) if r.rows_affected() > 0 => tracing::info!(removed = r.rows_affected(), "alarm retention"),
+            Ok(_) => {}
+            Err(e) => tracing::warn!("alarm retention failed: {e}"),
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+    }
 }
 
 pub async fn info(State(app): State<AppState>) -> ApiResult<Json> {
@@ -67,6 +86,13 @@ pub async fn info(State(app): State<AppState>) -> ApiResult<Json> {
     .await
     .unwrap_or(0);
     Ok(R::ok(json!({
+        "dbPath": app.cfg.db,
+        "port": app.cfg.port,
+        "pluginCenterUrl": crate::routes::north::center_url(&app).await,
+        "historyCapPerPoint": lotus_engine::cache::HISTORY_CAP,
+        "alarmRetentionDays": ALARM_RETENTION_DAYS,
+        // true while "admin" still logs in, wherever it comes from (config default or a stored hash)
+        "defaultPassword": crate::auth::verify_password(&app, "admin").await,
         "version": env!("CARGO_PKG_VERSION"),
         "arch": std::env::consts::ARCH,
         "os": std::env::consts::OS,

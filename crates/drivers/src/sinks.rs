@@ -61,6 +61,7 @@ pub fn sink_kinds() -> Vec<Json> {
                 "clientId":{"type":"string","title":"Client ID"},
                 "topic":{"type":"string","title":"主题","default":"lotus/{deviceId}/{group}","description":"可用占位符 {deviceId} {device} {groupId} {group}"},
                 "forwardAlarms":{"type":"boolean","title":"转发告警","default":true},
+                "payloadTemplate":{"type":"string","title":"输出模板","description":"留空推整批 JSON；填了则每个点位推一条。占位符 {device} {group} {point} {address} {unit} {value} {ts}，如 {\"dev\":\"{device}\",\"pt\":\"{point}\",\"val\":{value}}"},
                 "timeoutMs":{"type":"integer","minimum":500,"default":5000,"title":"超时(ms)"}
             }},"doc":{"bodyMd":"每个采集组每轮采集后推送一条 JSON：`{\"type\":\"batch\",\"ts\":…,\"device\":…,\"group\":…,\"values\":{\"点位名\":值}}`。告警推到 `主题/alarm`。"}}));
         v.push(json!({"kind":"xiaozhiyun","label":"消智云","schema":{
@@ -85,6 +86,7 @@ pub fn sink_kinds() -> Vec<Json> {
             "method":{"type":"string","enum":["POST","PUT"],"default":"POST","title":"方法"},
             "headers":{"type":"object","title":"请求头","additionalProperties":{"type":"string"}},
             "forwardAlarms":{"type":"boolean","title":"转发告警","default":true},
+            "payloadTemplate":{"type":"string","title":"输出模板","description":"留空推整批 JSON；填了则每个点位推一条。占位符 {device} {group} {point} {address} {unit} {value} {ts}，如 {\"dev\":\"{device}\",\"pt\":\"{point}\",\"val\":{value}}"},
             "timeoutMs":{"type":"integer","minimum":500,"default":5000,"title":"超时(ms)"}
         }},"doc":{"bodyMd":"每轮采集 POST 一条与 MQTT 相同结构的 JSON。"}}));
     #[cfg(feature = "exec")]
@@ -119,6 +121,32 @@ fn render(tpl: &str, b: &Batch) -> String {
         .replace("{device}", &b.device_name)
         .replace("{groupId}", &b.group_id.to_string())
         .replace("{group}", &b.group_name)
+}
+
+/// One message per sample from a user template, for platforms that want a flat per-point record.
+/// Placeholders: `{deviceId} {device} {groupId} {group}` plus `{pointId} {point} {address} {unit}
+/// {value} {error} {ts}`. `{value}` is a bare JSON scalar so the template can be valid JSON:
+/// `{"dev":"{device}","pt":"{point}","val":{value}}`.
+pub fn render_messages(tpl: &str, b: &Batch) -> Vec<String> {
+    let base = render(tpl, b);
+    let by_id: BTreeMap<i64, &PointInfo> = b.points.iter().map(|p| (p.id, p)).collect();
+    b.samples
+        .iter()
+        .map(|s| {
+            let p = by_id.get(&s.point_id).copied();
+            let value = match &s.value {
+                Some(v) => serde_json::to_value(v).map(|j| j.to_string()).unwrap_or_else(|_| "null".into()),
+                None => "null".to_string(),
+            };
+            base.replace("{pointId}", &s.point_id.to_string())
+                .replace("{point}", p.map(|p| p.name.as_str()).unwrap_or("?"))
+                .replace("{address}", p.map(|p| p.address.as_str()).unwrap_or(""))
+                .replace("{unit}", p.and_then(|p| p.unit.as_deref()).unwrap_or(""))
+                .replace("{value}", &value)
+                .replace("{error}", s.error.as_deref().unwrap_or(""))
+                .replace("{ts}", &s.ts.to_rfc3339())
+        })
+        .collect()
 }
 
 /// `{"点位名": 值}` + `{"点位名": 错误}` for one batch.
@@ -187,6 +215,7 @@ pub enum Payload {
 pub struct MqttSink {
     client: rumqttc::AsyncClient,
     payload: Payload,
+    template: Option<String>,
     topic: String,
     prefix: String,
     forward_alarms: bool,
@@ -217,6 +246,7 @@ impl MqttSink {
             topic: s(cfg, "topic").unwrap_or_else(|| "lotus/{deviceId}/{group}".into()),
             prefix: s(cfg, "topicPrefix").unwrap_or_else(|| "iottopic".into()),
             forward_alarms: b(cfg, "forwardAlarms", payload == Payload::Generic),
+            template: s(cfg, "payloadTemplate").filter(|t| !t.trim().is_empty()),
             unit_type: n(cfg, "unitType", 192) as u16,
             system_type: n(cfg, "systemType", 1) as u16,
             system_address: n(cfg, "systemAddress", 1) as u16,
@@ -226,11 +256,14 @@ impl MqttSink {
     }
 
     async fn publish(&self, topic: &str, body: Json) -> Result<()> {
-        let bytes = serde_json::to_vec(&body)?;
+        self.publish_str(topic, &body.to_string()).await
+    }
+
+    async fn publish_str(&self, topic: &str, body: &str) -> Result<()> {
         tokio::time::timeout(
             self.timeout,
             self.client
-                .publish(topic, rumqttc::QoS::AtLeastOnce, false, bytes),
+                .publish(topic, rumqttc::QoS::AtLeastOnce, false, body.as_bytes().to_vec()),
         )
         .await
         .map_err(|_| Error::Timeout(self.timeout.as_millis() as u64))?
@@ -243,6 +276,13 @@ impl MqttSink {
 impl Sink for MqttSink {
     async fn send(&self, ev: &SinkEvent) -> Result<()> {
         match ev {
+            SinkEvent::Batch(b) if self.template.is_some() => {
+                let topic = render(&self.topic, b);
+                for m in render_messages(self.template.as_deref().unwrap_or_default(), b) {
+                    self.publish_str(&topic, &m).await?;
+                }
+                Ok(())
+            }
             SinkEvent::Batch(b) => match self.payload {
                 Payload::Generic => {
                     let topic = render(&self.topic, b);
@@ -274,6 +314,7 @@ impl Sink for MqttSink {
 pub struct HttpSink {
     url: String,
     method: Method,
+    template: Option<String>,
     headers: Vec<(String, String)>,
     forward_alarms: bool,
     timeout: Duration,
@@ -300,6 +341,7 @@ impl HttpSink {
             method,
             headers,
             forward_alarms: b(cfg, "forwardAlarms", true),
+            template: s(cfg, "payloadTemplate").filter(|t| !t.trim().is_empty()),
             timeout,
             client: reqwest::Client::new(),
         })
@@ -311,17 +353,30 @@ impl HttpSink {
 impl Sink for HttpSink {
     async fn send(&self, ev: &SinkEvent) -> Result<()> {
         let body = match ev {
+            SinkEvent::Batch(b) if self.template.is_some() => {
+                for m in render_messages(self.template.as_deref().unwrap_or_default(), b) {
+                    self.post_str(&m).await?;
+                }
+                return Ok(());
+            }
             SinkEvent::Batch(b) => generic_batch(b),
             SinkEvent::Alarm(a) if self.forward_alarms => {
                 json!({"type":"alarm","ts": a.triggered_at.to_rfc3339(),"alarm": a})
             }
             SinkEvent::Alarm(_) => return Ok(()),
         };
+        self.post_str(&body.to_string()).await
+    }
+}
+
+impl HttpSink {
+    async fn post_str(&self, body: &str) -> Result<()> {
         let mut req = self
             .client
             .request(self.method.clone(), &self.url)
             .timeout(self.timeout)
-            .json(&body);
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(body.to_string());
         for (k, v) in &self.headers {
             req = req.header(k, v);
         }
@@ -406,5 +461,29 @@ mod tests {
         };
         let j = serde_json::to_value(SinkEvent::Alarm(a)).unwrap();
         assert_eq!(j["type"], "alarm");
+    }
+}
+
+#[cfg(test)]
+mod template {
+    use super::*;
+
+    #[test]
+    fn one_message_per_sample_with_bare_values() {
+        let b = Batch {
+            group_id: 3,
+            group_name: "g".into(),
+            device_id: 5,
+            device_name: "plc".into(),
+            points: vec![PointInfo { id: 7, name: "温度".into(), address: "3!0".into(), unit: Some("℃".into()), description: None }],
+            samples: vec![
+                Sample { point_id: 7, value: Some(Value::Float(30.2)), error: None, ts: chrono::Utc::now() },
+                Sample { point_id: 7, value: None, error: Some("timeout".into()), ts: chrono::Utc::now() },
+            ],
+        };
+        let out = render_messages(r#"{"dev":"{device}","g":"{group}","pt":"{point}","a":"{address}","u":"{unit}","v":{value},"e":"{error}"}"#, &b);
+        assert_eq!(out.len(), 2);
+        assert!(out[0].contains(r#""dev":"plc""#) && out[0].contains(r#""v":30.2"#) && out[0].contains(r#""a":"3!0""#));
+        assert!(out[1].contains(r#""v":null"#) && out[1].contains(r#""e":"timeout""#));
     }
 }

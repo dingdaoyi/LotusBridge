@@ -53,6 +53,7 @@ async fn run(cfg: config::Config) -> anyhow::Result<()> {
     tracing::info!(protocols = ?registry.metas().iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), "protocols registered");
     let engine = lotus_engine::Engine::new(db.clone(), registry);
     engine.spawn();
+    tokio::spawn(routes::system::prune_alarms(db.clone()));
 
     let state = AppState {
         db,
