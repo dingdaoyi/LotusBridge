@@ -1,4 +1,4 @@
-//! 北向应用（sink）与插件（市场 + 已安装）。
+//! 北向应用（sink）与插件（已安装 = 内置 + 插件；插件中心；手动导入）。
 use crate::model::*;
 use crate::ui::*;
 use crate::api::Api;
