@@ -177,7 +177,7 @@ textarea.input { height: auto; padding: 8px 12px; }
 .mask { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .dialog { width: min(960px, 94vw); max-height: 90vh; display: flex; flex-direction: column; background: #0F161E; border: 1px solid var(--border-card); border-radius: var(--radius); box-shadow: 0 20px 60px rgba(0,0,0,.6); }
 .dialog.sm { width: min(560px, 94vw); }
-.dialog.lg { width: min(1200px, 96vw); }
+.dialog.lg { width: min(1300px, 96vw); }
 .dialog .hd { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--divider); }
 .dialog .hd h3 { font-size: 18px; letter-spacing: .1em; }
 .dialog .hd .x { background: none; border: 0; color: var(--primary); font-size: 20px; cursor: pointer; }
